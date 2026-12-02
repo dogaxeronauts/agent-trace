@@ -6,7 +6,7 @@ Lossless traces for AI agents. Every LLM call, tool, MCP call, skill and subagen
 
 ## Install: one command
 
-Needs Node.js 22+ and git. The installer builds `rota` from this repo, then runs `rota setup`:
+Needs Node.js 22+ and git. The installer installs `rota` from this repo (prebuilt, no build step), then runs `rota setup`:
 
 ```sh
 # macOS / Linux

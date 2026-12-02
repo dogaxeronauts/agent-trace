@@ -26,7 +26,7 @@
 
     $source = "github:$RotaRepo"
     if ($env:AGENT_TRACE_REF) { $source = "$source#$($env:AGENT_TRACE_REF)" }
-    Write-Host "installing      $source (builds once, takes a minute)"
+    Write-Host "installing      $source"
     & $npm install -g --no-fund --no-audit --loglevel=error $source | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "npm install -g $source failed (exit $LASTEXITCODE, see above)" }
     $rota = Get-Command rota -ErrorAction SilentlyContinue

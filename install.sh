@@ -36,7 +36,7 @@ main() {
 
   # AGENT_TRACE_REF pins a tag or commit (default: the main branch).
   source="github:$ROTA_REPO${AGENT_TRACE_REF:+#$AGENT_TRACE_REF}"
-  printf 'installing      %s (builds once, takes a minute)\n' "$source"
+  printf 'installing      %s\n' "$source"
   npm install -g --no-fund --no-audit --loglevel=error "$source" >/dev/null || die "npm install -g $source failed (see above)"
   command -v rota >/dev/null 2>&1 || die "installed, but rota is not on PATH; add \$(npm prefix -g)/bin to PATH"
   printf 'rota installed  %s\n\n' "$(command -v rota)"

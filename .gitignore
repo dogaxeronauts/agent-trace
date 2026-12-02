@@ -1,14 +1,14 @@
 # build output (GitHub installs rebuild it: npm runs `prepare`)
 node_modules
-/dist/
+# dist/src and hooks/*.mjs are committed: `npm i -g github:…` installs them as is, no build.
+/dist/*
+!/dist/src/
 packages/**/dist/
 *.tsbuildinfo
 .data
 dist-image/
 dist-plugins/
 marketplace/
-hooks/hook.mjs
-hooks/statusline.mjs
 
 # secrets: keys live in rotaengine.env / .env, never in git
 .env

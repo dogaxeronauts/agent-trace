@@ -52,9 +52,9 @@
   ],
   "scripts": {
     "build": "tsc -p .",
-    "prepare": "npm run build && node scripts/build-plugin.mjs",
     "test": "npm run build && node --test --test-reporter=spec \"dist/test/*.test.js\"",
     "build:plugin": "npm run build && node scripts/build-plugin.mjs && node scripts/build-site.mjs",
+    "check:dist": "npm run build:plugin && git diff --exit-code --stat -- dist/src hooks plugins site .claude-plugin .agents",
     "prepack": "npm run build",
     "release": "node scripts/release.mjs",
     "image": "node scripts/build-image.mjs"
