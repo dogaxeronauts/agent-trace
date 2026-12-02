@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-SBL0fEW5UM5t7TVtTJiJPhM9C1PHiV8floi5azKahQc='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<meta name="rota-url" content="">
+<title>Rota Trace setup</title>
+<meta name="description" content="Set up your coding agent with Rota Trace: install the CLI, connect your agents, add your key, start.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230b0f0c'/%3E%3Cpath d='M3 4l4 4-4 4' stroke='%2378f09a' stroke-width='2' fill='none'/%3E%3Crect x='8' y='11' width='5' height='2' fill='%2378f09a'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0b0f0c; --panel: #0e1410; --line: #1f2a22; --line-strong: #2e3d31;
+  --fg: #c9d6cc; --dim: #7d8f82; --green: #78f09a; --amber: #ffb84d; --red: #ff7a6b;
+  --glow: 0 0 6px rgba(120, 240, 154, .35); --sel: rgba(120, 240, 154, .22);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f4f1e8; --panel: #fbf9f3; --line: #d6d0bf; --line-strong: #bdb5a0;
+    --fg: #1f2620; --dim: #5f675b; --green: #116b35; --amber: #8a5000; --red: #a3261a;
+    --glow: none; --sel: rgba(17, 107, 53, .18);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0f0c; --panel: #0e1410; --line: #1f2a22; --line-strong: #2e3d31;
+  --fg: #c9d6cc; --dim: #7d8f82; --green: #78f09a; --amber: #ffb84d; --red: #ff7a6b;
+  --glow: 0 0 6px rgba(120, 240, 154, .35); --sel: rgba(120, 240, 154, .22);
+}
+:root[data-theme="light"] {
+  --bg: #f4f1e8; --panel: #fbf9f3; --line: #d6d0bf; --line-strong: #bdb5a0;
+  --fg: #1f2620; --dim: #5f675b; --green: #116b35; --amber: #8a5000; --red: #a3261a;
+  --glow: none; --sel: rgba(17, 107, 53, .18);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 400 15px/1.6 ui-monospace, "JetBrains Mono", "Cascadia Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+}
+::selection { background: var(--sel); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.wrap { max-width: 72ch; margin: 0 auto; padding: 0 16px; }
+a { color: var(--green); }
+code { color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+
+header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0; color: var(--dim); font-size: 13px; }
+header b { color: var(--green); font-weight: 600; text-shadow: var(--glow); }
+
+pre.logo { margin: 40px 0 8px; color: var(--green); text-shadow: var(--glow); font-size: 13px; line-height: 1.15; overflow: hidden; }
+h1 { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+.tag { margin: 0 0 28px; color: var(--dim); }
+
+.server { display: grid; gap: 6px; margin: 0 0 40px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 6px; font-size: 13px; }
+.server label { color: var(--dim); }
+.server .fixed { color: var(--green); overflow-wrap: anywhere; }
+input[type="text"], input[type="url"] {
+  width: 100%; min-width: 0; font: inherit; font-size: 14px; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 6px 8px;
+}
+input[aria-invalid="true"] { border-color: var(--red); }
+.hint { margin: 0; color: var(--dim); font-size: 13px; }
+.hint.bad { color: var(--red); }
+
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+ol.steps > li { counter-increment: s; margin: 0 0 40px; }
+ol.steps h2 { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
+ol.steps h2::before { content: counter(s) "  "; color: var(--amber); }
+.lead { margin: 0 0 12px; color: var(--dim); font-size: 14px; }
+
+.term { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); min-width: 0; }
+.term + .term, .term + .hint, .hint + .term, .chips + .term, .field + .term, .statusline + .term { margin-top: 12px; }
+.term .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); min-width: 0; }
+.tabs { display: flex; min-width: 0; overflow-x: auto; }
+.where { padding: 8px 12px; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.term pre { margin: 0; padding: 14px 16px; overflow-x: auto; white-space: pre; }
+.term pre.cmd::before { content: "$ "; color: var(--dim); }
+.term pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.term pre.prompt::before { content: "> "; color: var(--dim); }
+
+button {
+  font: inherit; font-size: 13px; color: var(--dim); background: transparent;
+  border: 0; padding: 8px 12px; cursor: pointer; flex: 0 0 auto; white-space: nowrap;
+}
+button:hover { color: var(--fg); }
+.tabs button[aria-selected="true"] { color: var(--green); box-shadow: inset 0 -2px 0 var(--green); }
+.copy[data-done] { color: var(--green); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { border: 1px solid var(--line-strong); border-radius: 999px; padding: 4px 12px; color: var(--dim); }
+.chip[aria-pressed="true"] { color: var(--green); border-color: var(--green); background: var(--sel); }
+
+.field { display: grid; gap: 6px; font-size: 13px; color: var(--dim); }
+.note { margin: 12px 0 0; padding: 10px 12px; border-left: 2px solid var(--amber); color: var(--dim); font-size: 13px; }
+.note b { color: var(--amber); font-weight: 600; }
+
+.statusline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; color: var(--dim); }
+.statusline .on { color: var(--green); font-weight: 600; text-shadow: var(--glow); overflow-wrap: anywhere; }
+ul.after { margin: 12px 0 0; padding: 0 0 0 18px; color: var(--dim); font-size: 14px; }
+ul.after li { margin: 4px 0; }
+
+footer { border-top: 1px solid var(--line); margin-top: 16px; padding: 16px 0 32px; color: var(--dim); font-size: 13px; }
+[hidden] { display: none !important; }
+
+@media (max-width: 480px) {
+  body { font-size: 14px; }
+  pre.logo { font-size: 10px; margin-top: 20px; }
+  .term pre { padding: 12px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span><b>rota</b> trace · setup</span>
+    <button id="theme" type="button" aria-label="Toggle color theme">theme</button>
+  </header>
+
+  <main>
+<pre class="logo" aria-hidden="true">                __
+   _________  / /_____ _
+  / ___/ __ \/ __/ __ `/
+ / /  / /_/ / /_/ /_/ /
+/_/   \____/\__/\__,_/</pre>
+    <h1>Set up your coding agent</h1>
+    <p class="tag">Every prompt, LLM call, tool, MCP call and skill of Claude Code, Cursor, Codex, Gemini, Copilot and friends, as one trace tree per turn. Four steps.</p>
+
+    <div class="server">
+      <label for="server-input" id="server-label">trace server</label>
+      <span class="fixed" id="server-fixed" hidden></span>
+      <input id="server-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://rotaengine.example.com/agenttrace" aria-describedby="server-hint">
+      <p class="hint" id="server-hint">The base URL your RotaEngine admin gave you. Every command below uses it.</p>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <h2>Install the Rota CLI</h2>
+        <p class="lead">Needs Node.js 20 or newer. Installs the <code>rota</code> command and remembers this server.</p>
+        <div class="term">
+          <div class="head">
+            <div class="tabs" role="tablist" aria-label="Operating system" data-group="os">
+              <button type="button" role="tab" data-value="win" aria-controls="cmd-install">Windows</button>
+              <button type="button" role="tab" data-value="unix" aria-controls="cmd-install">macOS / Linux</button>
+              <button type="button" role="tab" data-value="npm" aria-controls="cmd-install">npm</button>
+            </div>
+            <button type="button" class="copy" data-for="cmd-install">copy</button>
+          </div>
+          <pre class="cmd" id="cmd-install" role="tabpanel"></pre>
+        </div>
+      </li>
+
+      <li>
+        <h2>Connect your coding agents</h2>
+        <p class="lead">Each agent is connected through its own plugin or hook system. With nothing selected, <code>rota setup</code> connects every agent it finds on this machine.</p>
+        <div class="chips" role="group" aria-label="Agents to connect">
+          <button type="button" class="chip" aria-pressed="false" data-agent="claude">Claude Code</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="cursor">Cursor</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="codex">Codex</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="gemini">Gemini CLI</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="copilot">Copilot CLI</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="devin">Devin</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="opencode">OpenCode</button>
+          <button type="button" class="chip" aria-pressed="false" data-agent="cline">Cline</button>
+        </div>
+        <div class="term">
+          <div class="head"><span class="where">any folder</span><button type="button" class="copy" data-for="cmd-setup">copy</button></div>
+          <pre class="cmd" id="cmd-setup"></pre>
+        </div>
+        <p class="hint" id="setup-hint"></p>
+      </li>
+
+      <li>
+        <h2>Add your RotaEngine key</h2>
+        <p class="lead">Saves the key pair to <code>~/.rotaengine/rotaengine.env</code> (owner-only), after the server has accepted it. Every connected agent picks it up from there.</p>
+        <label class="field" for="pk">public key (optional, fills in the command)
+          <input id="pk" type="text" autocomplete="off" spellcheck="false" placeholder="pk-at-…" aria-describedby="pk-hint">
+        </label>
+        <p class="hint" id="pk-hint" hidden></p>
+        <div class="term">
+          <div class="head">
+            <div class="tabs" role="tablist" aria-label="Who runs it" data-group="key">
+              <button type="button" role="tab" data-value="cli" aria-controls="cmd-login">CLI</button>
+              <button type="button" role="tab" data-value="agent" aria-controls="cmd-login">Agent</button>
+            </div>
+            <button type="button" class="copy" data-for="cmd-login">copy</button>
+          </div>
+          <pre class="cmd" id="cmd-login" role="tabpanel"></pre>
+        </div>
+        <p class="note"><b>The secret key never goes into a chat.</b> <code>rota trace login</code> asks for it at a hidden prompt in your own terminal (or reads <code>AGENT_TRACE_SECRET_KEY</code>). Pasted into an agent, it would end up in the transcript and in the traces.</p>
+        <p class="hint">Trying it locally? Skip this step: traces stay on this machine and show up in <code>agent-trace ui</code>.</p>
+      </li>
+
+      <li>
+        <h2>Start building</h2>
+        <p class="lead">Restart your agent. Claude Code and Copilot CLI show the status line below; Gemini CLI says it when the session starts.</p>
+        <div class="statusline" aria-label="Status line preview"><span class="on" id="badge">● Rota Trace aktif</span><span>status line preview</span></div>
+        <div class="term">
+          <div class="head"><span class="where">try a prompt in your agent</span><button type="button" class="copy" data-for="cmd-try">copy</button></div>
+          <pre class="prompt" id="cmd-try">Explain this repository in five bullets, then list its three riskiest functions and why.</pre>
+        </div>
+        <ul class="after">
+          <li id="viewer-line">Open the trace viewer: <a id="viewer" href="#" rel="noreferrer">the server</a>. The turn appears as one tree: prompt, LLM calls, tools, MCP calls, skills.</li>
+          <li>Something off? <code>rota doctor</code> checks the key, the server and every agent.</li>
+          <li>Undo: <code>rota setup --remove</code> and <code>rota trace logout</code>.</li>
+        </ul>
+      </li>
+    </ol>
+  </main>
+
+  <footer>$ exit · none of the commands on this page carries a secret, so they are safe to share.</footer>
+</div>
+<script>
+(() => {
+  "use strict";
+  const SAFE_URL = /^https?:\/\/[A-Za-z0-9.\-:[\]]+(\/[A-Za-z0-9._~\-/%]*)?$/;
+  const PUBLIC_KEY = /^pk-at-[A-Za-z0-9._~\-]{1,250}$/;
+  const EXAMPLE = "https://rotaengine.example.com/agenttrace";
+  const AGENT_ORDER = ["claude", "cursor", "codex", "gemini", "copilot", "devin", "opencode", "cline"];
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } },
+  };
+  const $ = (id) => document.getElementById(id);
+  const trimUrl = (u) => u.trim().replace(/\/+$/, "");
+
+  const meta = document.querySelector('meta[name="rota-url"]');
+  const served = meta ? trimUrl(meta.getAttribute("content") || "") : "";
+  const fromServer = SAFE_URL.test(served) ? served : null;
+
+  const state = { base: EXAMPLE, known: false, os: "unix", key: "cli", agents: new Set(), pk: "" };
+
+  const serverInput = $("server-input");
+  const serverHint = $("server-hint");
+  if (fromServer) {
+    state.base = fromServer;
+    state.known = true;
+    serverInput.hidden = true;
+    const fixed = $("server-fixed");
+    fixed.hidden = false;
+    fixed.textContent = fromServer;
+    $("server-label").removeAttribute("for");
+    serverHint.textContent = "This server. Every command below already points at it.";
+  } else {
+    const fromHash = trimUrl(new URLSearchParams(location.hash.slice(1)).get("url") || "");
+    const initial = [fromHash, trimUrl(store.get("rota.url") || "")].find((u) => SAFE_URL.test(u));
+    if (initial) {
+      serverInput.value = initial;
+      state.base = initial;
+      state.known = true;
+      store.set("rota.url", initial);
+    }
+    serverInput.addEventListener("input", () => {
+      const v = trimUrl(serverInput.value);
+      const ok = SAFE_URL.test(v);
+      serverInput.setAttribute("aria-invalid", String(v !== "" && !ok));
+      serverHint.classList.toggle("bad", v !== "" && !ok);
+      serverHint.textContent = v !== "" && !ok ? "That is not a plain http(s) URL (no spaces, quotes, query or fragment)." : "The base URL your RotaEngine admin gave you. Every command below uses it.";
+      state.base = ok ? v : EXAMPLE;
+      state.known = ok;
+      if (ok) store.set("rota.url", v);
+      render();
+    });
+  }
+
+  const pkInput = $("pk");
+  const pkHint = $("pk-hint");
+  pkInput.addEventListener("input", () => {
+    const v = pkInput.value.trim();
+    const looksSecret = /^sk-at-/.test(v);
+    const ok = v === "" || PUBLIC_KEY.test(v);
+    pkInput.setAttribute("aria-invalid", String(!ok));
+    pkHint.hidden = ok;
+    pkHint.classList.toggle("bad", !ok);
+    pkHint.textContent = looksSecret ? "That is the secret key. Clear it: it belongs only at the hidden prompt of rota trace login." : "A public key starts with pk-at-.";
+    state.pk = ok ? v : "";
+    render();
+  });
+
+  const installCommand = () => ({
+    win: `irm ${state.base}/install.ps1 | iex`,
+    unix: `curl -fsSL ${state.base}/install.sh | sh`,
+    npm: `npm i -g ${state.base}/cli.tgz`,
+  })[state.os];
+
+  const setupCommand = () => ["rota setup", ...AGENT_ORDER.filter((a) => state.agents.has(a))].join(" ");
+
+  const loginCommand = () => `rota trace login --url ${state.base} --public-key ${state.pk || "pk-at-…"}`;
+
+  const agentPrompt = () =>
+    `Set up Rota Trace on this machine. Run \`rota setup --yes\`, then \`rota doctor\`, and tell me what each says. ` +
+    `If the RotaEngine key is missing, do not ask me for the secret key here: tell me to run \`${loginCommand()}\` in my own terminal, then run \`rota doctor\` again.`;
+
+  function render() {
+    $("cmd-install").textContent = installCommand();
+    $("cmd-setup").textContent = setupCommand();
+    const hint = state.agents.size === 0 ? "connects every agent found here" : `connects ${state.agents.size === 1 ? "this agent" : "these agents"} only`;
+    $("setup-hint").textContent = `${hint}; claude and copilot also get the green status line (your own status line is kept).`;
+    const login = $("cmd-login");
+    const isAgent = state.key === "agent";
+    login.textContent = isAgent ? agentPrompt() : loginCommand();
+    login.className = isAgent ? "prompt" : "cmd";
+    let host = "";
+    try { host = new URL(state.base).host; } catch { host = ""; }
+    $("badge").textContent = state.known && host ? `● Rota Trace aktif · ${host}` : "● Rota Trace aktif · yerel";
+    const viewer = $("viewer");
+    $("viewer-line").hidden = !state.known;
+    if (state.known) {
+      viewer.setAttribute("href", `${state.base}/`);
+      viewer.textContent = state.base;
+    }
+  }
+
+  for (const group of document.querySelectorAll(".tabs[data-group]")) {
+    const name = group.dataset.group;
+    const tabs = [...group.querySelectorAll('[role="tab"]')];
+    const panel = $(tabs[0].getAttribute("aria-controls"));
+    tabs.forEach((t, i) => { if (!t.id) t.id = `tab-${name}-${t.dataset.value}`; });
+    const select = (value, focus) => {
+      for (const t of tabs) {
+        const on = t.dataset.value === value;
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (on) {
+          panel.setAttribute("aria-labelledby", t.id);
+          if (focus) t.focus();
+        }
+      }
+      state[name] = value;
+      store.set(`rota.tab.${name}`, value);
+      render();
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener("click", () => select(t.dataset.value, false));
+      t.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+        select(next.dataset.value, true);
+      });
+    });
+    const saved = store.get(`rota.tab.${name}`);
+    const fallback = name === "os" ? (/Win/.test(navigator.platform || navigator.userAgent) ? "win" : "unix") : tabs[0].dataset.value;
+    select(tabs.some((t) => t.dataset.value === saved) ? saved : fallback, false);
+  }
+
+  for (const chip of document.querySelectorAll(".chip")) {
+    chip.addEventListener("click", () => {
+      const a = chip.dataset.agent;
+      const on = !state.agents.has(a);
+      if (on) state.agents.add(a); else state.agents.delete(a);
+      chip.setAttribute("aria-pressed", String(on));
+      render();
+    });
+  }
+
+  for (const b of document.querySelectorAll(".copy")) {
+    b.addEventListener("click", async () => {
+      const text = $(b.dataset.for).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        b.textContent = "copied";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents($(b.dataset.for));
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        b.textContent = "selected";
+      }
+      b.dataset.done = "";
+      setTimeout(() => { b.textContent = "copy"; delete b.dataset.done; }, 1500);
+    });
+  }
+
+  const root = document.documentElement;
+  const savedTheme = store.get("rota.theme");
+  if (savedTheme === "light" || savedTheme === "dark") root.dataset.theme = savedTheme;
+  $("theme").addEventListener("click", () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    store.set("rota.theme", root.dataset.theme);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

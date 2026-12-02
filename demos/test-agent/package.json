@@ -1,0 +1,24 @@
+{
+  "name": "test-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LangChain test agent: a local tool, a Skill and an MCP server. Not instrumented; use it to try `connect`.",
+  "type": "module",
+  "main": "agent.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node agent.mjs",
+    "mock": "node mock/llm.mjs"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/mcp-adapters": "^2.0.3",
+    "@langchain/openai": "^1.8.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@rotaengine/agent-trace": "http://127.0.0.1:4319/cli.tgz",
+    "zod": "^4.6.7"
+  }
+}

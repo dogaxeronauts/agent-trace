@@ -1,0 +1,44 @@
+# build output (GitHub installs rebuild it: npm runs `prepare`)
+node_modules
+/dist/
+packages/**/dist/
+*.tsbuildinfo
+.data
+dist-image/
+dist-plugins/
+marketplace/
+hooks/hook.mjs
+hooks/statusline.mjs
+
+# secrets: keys live in rotaengine.env / .env, never in git
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+.npmrc
+*.pem
+*.key
+*.agent-trace.bak
+
+# local traces and scratch
+*.atf
+*.tgz
+*.whl
+.playwright-mcp/
+*.png
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

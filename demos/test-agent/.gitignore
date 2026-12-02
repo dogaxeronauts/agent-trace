@@ -1,0 +1,3 @@
+# agent-trace: keys live in .env
+.env
+*.agent-trace.bak

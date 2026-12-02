@@ -1,0 +1,112 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 60000
+          }
+        ]
+      }
+    ],
+    "BeforeModel": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterModel": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "PreCompress": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 60000
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "name": "agent-trace",
+            "command": "node \"${extensionPath}${/}dist${/}hook.mjs\" gemini",
+            "timeout": 60000
+          }
+        ]
+      }
+    ]
+  }
+}

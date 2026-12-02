@@ -1,0 +1,16 @@
+{
+  "name": "agent-trace-demos-js",
+  "private": true,
+  "type": "module",
+  "description": "One small, real agent per JS framework. No tracing code inside: agent-trace attaches through NODE_OPTIONS only.",
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.125",
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/openai": "^1.8.5",
+    "@mastra/core": "^1.86.0",
+    "@openai/agents": "^0.22.0",
+    "ai": "^7.0.183",
+    "zod": "^4.6.7"
+  }
+}

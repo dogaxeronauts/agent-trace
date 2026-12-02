@@ -1,0 +1,29 @@
+{
+  "name": "@rotaengine/opencode-trace",
+  "version": "0.1.2",
+  "type": "module",
+  "description": "agent-trace for OpenCode: lossless traces of OpenCode sessions (prompts, model output, tools, token usage) to a local .atf file or RotaEngine.",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dogaxeronauts/agent-trace.git",
+    "directory": "plugins/opencode"
+  },
+  "keywords": ["opencode", "opencode-plugin", "tracing", "observability", "atf"],
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "index.d.ts", "tracer.js", "tracer.d.ts", "dist/hook.mjs", "dist/runner.js", "README.md"],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

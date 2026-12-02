@@ -1,0 +1,19 @@
+# Build context for deploy/registry-image/Dockerfile. Keep secrets and local state out.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.env
+**/.npmrc
+**/.pypirc
+**/__pycache__
+**/*.egg-info
+**/build
+**/.pytest_cache
+**/*.tgz
+**/*.tar.gz
+**/*.whl
+.git
+demos
+deploy/registries/data
+dist-plugins

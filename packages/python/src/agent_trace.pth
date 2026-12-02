@@ -1,0 +1,1 @@
+import os; os.environ.get("AGENT_TRACE_DISABLED") != "1" and __import__("agent_trace._activate")

@@ -1,0 +1,2 @@
+# The start-up hook is copied into the wheel by setup.py; the sdist must carry it.
+include src/agent_trace.pth

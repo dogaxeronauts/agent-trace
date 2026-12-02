@@ -1,0 +1,37 @@
+# Private package registries for the agent-trace SDKs (self-hosted, never public).
+#
+#   npm   @rotaengine/agent-trace  → Verdaccio   http://127.0.0.1:4873
+#   PyPI  rotaengine-agent-trace   → pypiserver  http://127.0.0.1:8080/simple/
+#
+# Both read the same bcrypt htpasswd file (auth/htpasswd). Put a TLS reverse
+# proxy (npm.sirket.com / pypi.sirket.com) in front for customers; ports are
+# bound to loopback here on purpose. See README.md.
+services:
+  verdaccio:
+    image: verdaccio/verdaccio:6.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4873:4873"
+    volumes:
+      - ./verdaccio/config.yaml:/verdaccio/conf/config.yaml:ro
+      - ./auth:/verdaccio/auth:ro
+      - verdaccio-storage:/verdaccio/storage
+
+  pypiserver:
+    image: pypiserver/pypiserver:v2.3.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./auth:/data/auth:ro
+      - pypi-packages:/data/packages
+    # Upload, download and listing all need a login. Unknown packages fall back
+    # to pypi.org so a customer can point pip at this single index; our own
+    # name is served from here first (and is never published publicly).
+    command: >
+      run -p 8080 -P /data/auth/htpasswd -a update,download,list
+      --fallback-url https://pypi.org/simple/ /data/packages
+
+volumes:
+  verdaccio-storage:
+  pypi-packages:

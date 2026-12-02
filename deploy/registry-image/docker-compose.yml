@@ -1,0 +1,31 @@
+# Customer deployment of the agent-trace package registry.
+#
+#   1. docker load -i agent-trace-registry-<version>.tar.gz
+#   2. openssl rand -hex 32 > registry_tokens      (one token per line)
+#      chown 1000:1000 registry_tokens && chmod 400 registry_tokens   (the image runs as uid 1000)
+#   3. REGISTRY_PUBLIC_URL=https://pkgs.example.com/ docker compose up -d
+#
+# Put a TLS reverse proxy in front of 127.0.0.1:4874 and give agents that URL.
+services:
+  registry:
+    image: rotaengine/agent-trace-registry:${AGENT_TRACE_VERSION:-0.1.2}
+    restart: unless-stopped
+    environment:
+      REGISTRY_PUBLIC_URL: ${REGISTRY_PUBLIC_URL:?set REGISTRY_PUBLIC_URL to the URL agents use}
+      REGISTRY_TOKENS_FILE: /run/secrets/registry_tokens
+    secrets:
+      - registry_tokens
+    ports:
+      - "127.0.0.1:4874:4874"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=1m
+    mem_limit: 128m
+    pids_limit: 64
+
+secrets:
+  registry_tokens:
+    file: ./registry_tokens

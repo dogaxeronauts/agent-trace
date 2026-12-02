@@ -1,0 +1,13 @@
+{
+  "name": "rotaengine",
+  "plugins": [
+    {
+      "name": "agent-trace",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex"
+      },
+      "description": "Lossless traces of coding-agent sessions: prompts, model output, tool / MCP / skill calls, subagents and token usage, written to a local .atf file or sent to RotaEngine."
+    }
+  ]
+}

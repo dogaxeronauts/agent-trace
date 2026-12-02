@@ -1,0 +1,31 @@
+{
+  "name": "n8n-nodes-agent-trace",
+  "version": "0.1.0",
+  "description": "n8n community node: traces AI Agent turns, model calls, tool calls and sub-agents into agent-trace (ATF).",
+  "license": "MIT",
+  "keywords": ["n8n-community-node-package", "n8n", "agent-trace", "observability", "ai-agent", "langchain"],
+  "main": "dist/nodes/AgentTrace/AgentTrace.node.js",
+  "files": ["dist/nodes", "dist/credentials", "README.md"],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/build.mjs --test && node --test --test-reporter=spec \"dist-test/*.test.cjs\""
+  },
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": ["dist/credentials/AgentTraceApi.credentials.js"],
+    "nodes": ["dist/nodes/AgentTrace/AgentTrace.node.js"]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2",
+    "n8n-workflow": "2.22.3",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=22.16"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-trace",
+  "version": "0.1.2",
+  "description": "Lossless traces of coding-agent sessions: prompts, model output, tool / MCP / skill calls, subagents and token usage, written to a local .atf file or sent to RotaEngine.",
+  "author": {
+    "name": "RotaEngine"
+  },
+  "license": "MIT",
+  "hooks": "./hooks/hooks.json"
+}

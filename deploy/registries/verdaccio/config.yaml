@@ -1,0 +1,26 @@
+# Verdaccio for @rotaengine/* — private, login required, no self sign-up.
+storage: /verdaccio/storage
+auth:
+  htpasswd:
+    file: /verdaccio/auth/htpasswd
+    max_users: -1          # users are added to auth/htpasswd by an admin only
+uplinks:
+  npmjs:
+    url: https://registry.npmjs.org/
+packages:
+  "@rotaengine/*":
+    access: $authenticated
+    publish: $authenticated
+    unpublish: $authenticated
+    # no proxy: our scope is never fetched from npmjs.org (dependency confusion)
+  "**":
+    access: $authenticated
+    proxy: npmjs           # lets customers use this as their only registry
+server:
+  keepAliveTimeout: 60
+security:
+  api:
+    jwt:
+      sign:
+        expiresIn: 30d
+log: { type: stdout, format: pretty, level: warn }

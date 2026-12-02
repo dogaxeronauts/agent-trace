@@ -1,0 +1,13 @@
+{
+  "name": "rotaengine",
+  "owner": {
+    "name": "RotaEngine"
+  },
+  "plugins": [
+    {
+      "name": "agent-trace",
+      "source": "./plugins/claude",
+      "description": "Lossless traces of coding-agent sessions: prompts, model output, tool / MCP / skill calls, subagents and token usage, written to a local .atf file or sent to RotaEngine."
+    }
+  ]
+}

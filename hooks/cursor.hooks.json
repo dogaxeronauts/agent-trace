@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 60
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 60
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "postToolUseFailure": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "subagentStop": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "afterShellExecution": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "afterMCPExecution": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "afterAgentThought": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 10
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"${AGENT_TRACE_HOOK}\" cursor",
+        "timeout": 60
+      }
+    ]
+  }
+}

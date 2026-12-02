@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Trace</title>
+<style>
+  :root {
+    --bg: #f7f7f8; --panel: #ffffff; --line: #e4e4e7; --text: #18181b; --muted: #71717a; --hover: #f4f4f5; --sel: #eef2ff; --sel-line: #6366f1;
+    --err: #dc2626; --err-bg: #fef2f2; --warn: #b45309; --warn-bg: #fffbeb; --live: #16a34a; --code: #fafafa;
+    --k-agent: #7c3aed; --k-generation: #2563eb; --k-tool: #52525b; --k-skill: #d97706; --k-mcp: #0d9488;
+    --k-shell: #15803d; --k-file_edit: #ea580c; --k-file_read: #64748b; --k-subagent: #db2777; --k-event: #ca8a04; --k-session: #0891b2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0b0d; --panel: #141417; --line: #27272a; --text: #e4e4e7; --muted: #a1a1aa; --hover: #1c1c20; --sel: #1e1b4b; --sel-line: #818cf8;
+      --err: #f87171; --err-bg: #2a1215; --warn: #fbbf24; --warn-bg: #2a2010; --live: #4ade80; --code: #0f0f12;
+      --k-agent: #a78bfa; --k-generation: #60a5fa; --k-tool: #a1a1aa; --k-skill: #fbbf24; --k-mcp: #2dd4bf;
+      --k-shell: #4ade80; --k-file_edit: #fb923c; --k-file_read: #94a3b8; --k-subagent: #f472b6; --k-event: #facc15; --k-session: #22d3ee;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  code, pre, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.on { background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); }
+  .status { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .grow { flex: 1; }
+  input[type=search], select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  input[type=search] { width: 220px; max-width: 100%; }
+  .setup-link { color: var(--muted); font-size: 13px; text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; }
+  .setup-link:hover { color: var(--text); border-color: var(--sel-line); }
+  label.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; user-select: none; }
+  main { flex: 1; display: grid; grid-template-columns: 300px minmax(320px, 1fr) minmax(340px, 42%); min-height: 0; }
+  section { min-height: 0; overflow: auto; border-right: 1px solid var(--line); }
+  section:last-child { border-right: 0; background: var(--panel); }
+  .pane-title { position: sticky; top: 0; z-index: 1; background: var(--bg); padding: 8px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  section:last-child .pane-title { background: var(--panel); }
+  .empty { padding: 32px 18px; color: var(--muted); text-align: center; }
+  .empty code { background: var(--hover); padding: 1px 5px; border-radius: 4px; }
+
+  .trace { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; border-left: 3px solid transparent; }
+  .trace:hover { background: var(--hover); }
+  .trace.sel { background: var(--sel); border-left-color: var(--sel-line); }
+  .trace.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--live) 22%, transparent); } }
+  .trace .row1 { display: flex; gap: 6px; align-items: center; }
+  .trace .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trace .who { font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .trace .meta { color: var(--muted); font-size: 12px; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .badge { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .badge.live { color: var(--live); border-color: currentColor; }
+  .badge.err { color: var(--err); border-color: currentColor; }
+  .badge.warn { color: var(--warn); border-color: currentColor; }
+
+  .node { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; padding: 3px 14px 3px 0; cursor: pointer; white-space: nowrap; }
+  .node:hover { background: var(--hover); }
+  .node.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--sel-line); }
+  .node .label { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+  .twist { width: 16px; flex: 0 0 16px; text-align: center; color: var(--muted); font-size: 10px; }
+  .kind { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; color: var(--kc); background: color-mix(in srgb, var(--kc) 14%, transparent); text-transform: uppercase; letter-spacing: 0.03em; flex: 0 0 auto; }
+  .node .nm { overflow: hidden; text-overflow: ellipsis; }
+  .node .sub { color: var(--muted); font-size: 12px; flex: 0 0 auto; }
+  .node.error .nm { color: var(--err); }
+  .node.warning .nm { color: var(--warn); }
+  .bar { position: relative; height: 6px; background: var(--hover); border-radius: 3px; overflow: hidden; }
+  .bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--kc); min-width: 2px; }
+  .bar i.run { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+
+  .detail { padding: 14px 16px 40px; }
+  .detail h2 { font-size: 15px; margin: 6px 0 4px; word-break: break-word; }
+  .status-msg { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+  .status-msg.error { background: var(--err-bg); color: var(--err); }
+  .status-msg.warning { background: var(--warn-bg); color: var(--warn); }
+  .grid { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 10px 0 4px; font-size: 12px; }
+  .grid dt { color: var(--muted); }
+  .grid dd { margin: 0; word-break: break-all; }
+  h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+  .part { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; overflow: hidden; }
+  .part .ph { display: flex; justify-content: space-between; padding: 4px 8px; background: var(--hover); font-size: 11px; color: var(--muted); }
+  .part pre { margin: 0; padding: 8px 10px; background: var(--code); white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; }
+  .part.thinking pre { font-style: italic; color: var(--muted); }
+  .part pre.full { max-height: none; }
+  button.link { background: none; border: 0; color: var(--sel-line); cursor: pointer; font: inherit; font-size: 11px; padding: 0; }
+
+  @media (max-width: 1000px) {
+    main { grid-template-columns: 1fr; grid-auto-rows: minmax(240px, auto); overflow: auto; }
+    section { border-right: 0; border-bottom: 1px solid var(--line); max-height: 70vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Trace</h1>
+  <span class="status"><span id="dot" class="dot"></span><span id="conn">connecting…</span></span>
+  <span class="grow"></span>
+  <input id="q" type="search" placeholder="Filter sessions…" aria-label="Filter sessions">
+  <select id="agent" aria-label="Agent"><option value="">All agents</option><option value="cursor">Cursor</option><option value="claude-code">Claude Code</option></select>
+  <label class="toggle"><input id="follow" type="checkbox" checked> Follow latest</label>
+  <a class="setup-link" href="/setup">Set up an agent</a>
+</header>
+<main>
+  <section><div class="pane-title"><span>Sessions</span><span id="count"></span></div><div id="traces"></div></section>
+  <section><div class="pane-title"><span id="treeTitle">Tree</span><span id="treeMeta"></span></div><div id="tree"></div></section>
+  <section><div class="pane-title"><span>Span</span><span id="spanMeta"></span></div><div id="detail" class="detail"></div></section>
+</main>
+<script>
+"use strict";
+const S = { traces: [], sessions: [], kinds: [], parts: [], sessionKey: null, detail: null, spanKey: null, shownSpan: null, lastNewest: null, collapsed: new Set(), seenTurns: new Set(), flash: new Set() };
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props, ...children) {
+  const n = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "style") n.setAttribute("style", v);
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  n.append(...nodes(children));
+  return n;
+}
+
+/** Normalizes nested child lists: drops null/undefined/false, turns everything else into text nodes. */
+function nodes(children) {
+  return children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false).map((c) => c instanceof Node ? c : document.createTextNode(String(c)));
+}
+
+const fmtDur = (ms) => ms < 1000 ? `${Math.round(ms)}ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
+const fmtTok = (n) => n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1e6).toFixed(2)}M`;
+const fmtAgo = (ts) => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 60 ? `${Math.round(s)}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : new Date(ts).toLocaleDateString(); };
+const baseName = (p) => p ? p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() : "";
+const kindName = (k) => S.kinds[k] ?? String(k);
+const kindStyle = (k) => `--kc: var(--k-${kindName(k)}, var(--k-tool))`;
+const spanEnd = (s) => s.endTs ?? Date.now();
+
+async function getJson(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.json();
+}
+
+// ---------------------------------------------------------------- sessions
+const sessionKey = (agent, sessionId) => `${agent}|${sessionId}`;
+const agentLabel = (a) => a === "claude-code" ? "Claude Code" : a === "cursor" ? "Cursor" : a;
+const shortId = (id) => id.length > 12 ? id.slice(0, 8) : id;
+/** "Org - Account", or whichever half is known. */
+const identityLabel = (id) => id ? [id.orgName, id.accountName].filter(Boolean).join(" - ") : "";
+
+function groupSessions(traces) {
+  const map = new Map();
+  for (const t of traces) {
+    const key = sessionKey(t.agent, t.sessionId);
+    let s = map.get(key);
+    if (!s) { s = { key, agent: t.agent, sessionId: t.sessionId, cwd: null, identity: null, turns: [], startTs: t.startTs, lastTs: t.startTs, tokens: 0, open: 0, errors: 0, warnings: 0 }; map.set(key, s); }
+    s.turns.push(t);
+    s.startTs = Math.min(s.startTs, t.startTs);
+    s.lastTs = Math.max(s.lastTs, t.endTs ?? t.startTs);
+    s.tokens += t.tokens; s.open += t.open; s.errors += t.errors; s.warnings += t.warnings;
+  }
+  for (const s of map.values()) {
+    s.turns.sort((a, b) => a.turn - b.turn);
+    const recent = [...s.turns].reverse();
+    s.cwd = recent.find((t) => t.cwd)?.cwd ?? null;
+    s.identity = recent.find((t) => t.identity)?.identity ?? null;
+  }
+  return [...map.values()].sort((a, b) => b.lastTs - a.lastTs);
+}
+
+async function loadTraces() {
+  const data = await getJson("/api/traces");
+  S.traces = data.traces; S.kinds = data.kinds; S.parts = data.parts;
+  S.sessions = groupSessions(S.traces);
+  if ($("follow").checked && S.sessions[0] && S.sessions[0].key !== S.sessionKey) await selectSession(S.sessions[0].key, true);
+  renderSessions();
+}
+
+function renderSessions() {
+  const q = $("q").value.trim().toLowerCase();
+  const agent = $("agent").value;
+  const list = S.sessions.filter((s) => (!agent || s.agent === agent) && (!q || [s.cwd, s.sessionId, identityLabel(s.identity), ...s.turns.map((t) => t.name), ...s.turns.map((t) => t.model)].some((v) => v && v.toLowerCase().includes(q))));
+  $("count").textContent = list.length ? String(list.length) : "";
+  const box = $("traces");
+  box.replaceChildren();
+  if (!list.length) {
+    box.append(el("div", { class: "empty" }, S.sessions.length ? "No sessions match the filter." : el("div", null, "Waiting for traces…", el("br"), el("br"), "Run a prompt in Claude Code or Cursor, or connect an agent with agent-trace connect.")));
+    return;
+  }
+  for (const s of list) {
+    const who = identityLabel(s.identity);
+    const flash = s.turns.some((t) => S.flash.has(t.traceId));
+    box.append(el("div", { class: `trace${s.key === S.sessionKey ? " sel" : ""}${flash ? " flash" : ""}`, onclick: () => { $("follow").checked = false; selectSession(s.key, true); } },
+      el("div", { class: "row1" },
+        el("span", { class: "name", title: s.cwd ?? s.sessionId }, s.cwd ? baseName(s.cwd) : `Session ${shortId(s.sessionId)}`),
+        el("span", { class: "grow" }),
+        s.open ? el("span", { class: "badge live" }, "running") : null,
+        s.errors ? el("span", { class: "badge err" }, `${s.errors} err`) : null,
+        s.warnings ? el("span", { class: "badge warn" }, `${s.warnings} warn`) : null),
+      who ? el("div", { class: "who", title: [s.identity.orgId && `org ${s.identity.orgId}`, s.identity.accountId && `account ${s.identity.accountId}`].filter(Boolean).join("\n") }, who) : null,
+      el("div", { class: "meta" },
+        el("span", null, agentLabel(s.agent)),
+        el("span", null, `${s.turns.length} turn${s.turns.length === 1 ? "" : "s"}`),
+        el("span", { title: new Date(s.lastTs).toLocaleString() }, fmtAgo(s.lastTs)),
+        s.tokens ? el("span", null, `${fmtTok(s.tokens)} tok`) : null,
+        el("span", { class: "mono", title: s.sessionId }, shortId(s.sessionId)))));
+  }
+  S.flash.clear();
+}
+
+// ---------------------------------------------------------------- tree
+const SESSION_NODE = "session";
+const keyOf = (s) => `${s.traceId}:${s.spanId}`;
+
+async function selectSession(key, reset) {
+  if (reset || key !== S.sessionKey) { S.spanKey = null; S.collapsed.clear(); S.seenTurns.clear(); S.lastNewest = null; }
+  S.sessionKey = key;
+  const s = S.sessions.find((x) => x.key === key);
+  try { S.detail = s ? await getJson(`/api/session?agent=${encodeURIComponent(s.agent)}&id=${encodeURIComponent(s.sessionId)}`) : null; } catch { S.detail = null; }
+  if (S.detail) applyTurnDefaults();
+  renderSessions(); renderTree(); renderDetail();
+}
+
+/** Older turns start collapsed so the newest one is readable; a turn the user opened stays open. */
+function applyTurnDefaults() {
+  const roots = S.detail.spans.filter((s) => s.parentId === null).sort((a, b) => a.ts - b.ts);
+  const newest = roots[roots.length - 1];
+  for (const r of roots) {
+    const k = keyOf(r);
+    if (S.seenTurns.has(k)) continue;
+    S.seenTurns.add(k);
+    if (r !== newest) S.collapsed.add(k);
+  }
+  // Following: a newly arrived turn collapses the one before it and takes the selection.
+  if (newest && $("follow").checked && S.lastNewest !== keyOf(newest)) {
+    if (S.lastNewest) S.collapsed.add(S.lastNewest);
+    S.collapsed.delete(keyOf(newest));
+    S.spanKey = keyOf(newest);
+  }
+  S.lastNewest = newest ? keyOf(newest) : null;
+}
+
+function buildTree(spans) {
+  const byKey = new Map(spans.map((s) => [keyOf(s), { span: s, children: [] }]));
+  const session = { span: null, children: [] };
+  for (const node of byKey.values()) {
+    const parent = node.span.parentId ? byKey.get(`${node.span.traceId}:${node.span.parentId}`) : undefined;
+    (parent ?? session).children.push(node);
+  }
+  const sort = (list) => { list.sort((a, b) => a.span.ts - b.span.ts || (a.span.kind === 0 ? -1 : 0)); list.forEach((n) => sort(n.children)); };
+  sort(session.children);
+  return session;
+}
+
+function sessionLine(d) {
+  return [d.endTs !== null ? fmtDur(d.endTs - d.startTs) : "running", d.tokens ? `${fmtTok(d.tokens)} tok` : "", `${d.traces.length} turn${d.traces.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+}
+
+function renderTree() {
+  const box = $("tree");
+  box.replaceChildren();
+  const d = S.detail;
+  if (!d) { $("treeTitle").textContent = "Tree"; $("treeMeta").textContent = ""; box.append(el("div", { class: "empty" }, "Select a session.")); return; }
+  $("treeTitle").textContent = identityLabel(d.identity) || `${agentLabel(d.agent)} session`;
+  $("treeMeta").textContent = sessionLine(d);
+  const t0 = Math.min(...d.spans.map((s) => s.ts));
+  const t1 = Math.max(...d.spans.map(spanEnd), t0 + 1);
+  const keys = new Set(d.spans.map(keyOf));
+  if (!S.spanKey || (S.spanKey !== SESSION_NODE && !keys.has(S.spanKey))) S.spanKey = SESSION_NODE;
+  const bar = (start, end, running) => {
+    const left = ((start - t0) / (t1 - t0)) * 100;
+    const width = Math.min(Math.max(((end - start) / (t1 - t0)) * 100, 0.6), 100 - left);
+    return el("div", { class: "bar", title: `+${fmtDur(start - t0)}` }, el("i", { class: running ? "run" : null, style: `left:${left}%;width:${width}%` }));
+  };
+  const twist = (key, hasKids, closed) => el("span", { class: "twist", onclick: hasKids ? (e) => { e.stopPropagation(); closed ? S.collapsed.delete(key) : S.collapsed.add(key); renderTree(); } : undefined }, hasKids ? (closed ? "▶" : "▼") : "");
+  const select = (key) => () => { S.spanKey = key; renderTree(); renderDetail(); };
+
+  const tree = buildTree(d.spans);
+  const sessionClosed = S.collapsed.has(SESSION_NODE);
+  box.append(el("div", { class: `node${S.spanKey === SESSION_NODE ? " sel" : ""}`, style: "--kc: var(--k-session)", onclick: select(SESSION_NODE) },
+    el("div", { class: "label", style: "padding-left:8px" },
+      twist(SESSION_NODE, tree.children.length > 0, sessionClosed),
+      el("span", { class: "kind" }, "session"),
+      el("span", { class: "nm", title: d.sessionId }, `${agentLabel(d.agent)} · ${shortId(d.sessionId)}`),
+      el("span", { class: "sub" }, sessionLine(d))),
+    bar(d.startTs, d.endTs ?? Date.now(), d.endTs === null)));
+  if (sessionClosed) return;
+
+  const walk = (node, depth) => {
+    const s = node.span;
+    const key = keyOf(s);
+    const hasKids = node.children.length > 0;
+    const closed = S.collapsed.has(key);
+    const lvl = s.level === 2 ? " error" : s.level === 1 ? " warning" : "";
+    const usage = s.usage ? s.usage[0] + s.usage[1] + s.usage[2] + s.usage[3] : 0;
+    box.append(el("div", { class: `node${key === S.spanKey ? " sel" : ""}${lvl}`, style: kindStyle(s.kind), onclick: select(key) },
+      el("div", { class: "label", style: `padding-left:${8 + depth * 16}px` },
+        twist(key, hasKids, closed),
+        el("span", { class: "kind" }, kindName(s.kind).replace("_", " ")),
+        el("span", { class: "nm", title: s.name }, s.name),
+        el("span", { class: "sub" }, [s.endTs === null ? "running…" : fmtDur(s.endTs - s.ts), usage ? `${fmtTok(usage)} tok` : ""].filter(Boolean).join(" · "))),
+      bar(s.ts, spanEnd(s), s.endTs === null)));
+    if (hasKids && !closed) node.children.forEach((c) => walk(c, depth + 1));
+  };
+  tree.children.forEach((n) => walk(n, 1));
+}
+
+// ---------------------------------------------------------------- span detail
+function pretty(body) {
+  const t = body.trim();
+  if ((t.startsWith("{") && t.endsWith("}")) || (t.startsWith("[") && t.endsWith("]"))) {
+    try { return JSON.stringify(JSON.parse(t), null, 2); } catch { /* not JSON */ }
+  }
+  return body;
+}
+
+function partBlock(ref) {
+  const [code, hash] = ref;
+  const name = S.parts[code] ?? String(code);
+  const body = S.detail.blobs[hash];
+  const text = body === undefined ? "(blob not found)" : pretty(body);
+  const pre = el("pre", null, text);
+  const long = text.length > 4000;
+  return el("div", { class: `part ${name}` },
+    el("div", { class: "ph" }, el("span", null, name.replace("_", " ")),
+      el("span", null, `${text.length.toLocaleString()} chars `, long ? el("button", { class: "link", onclick: (e) => { pre.classList.toggle("full"); e.target.textContent = pre.classList.contains("full") ? "collapse" : "expand"; } }, "expand") : null)),
+    pre);
+}
+
+const grid = (rows) => el("dl", { class: "grid" }, rows.filter((r) => r && r[1] !== null && r[1] !== undefined && r[1] !== "").map(([k, v]) => [el("dt", null, k), el("dd", { class: k.endsWith("id") ? "mono" : null }, v)]));
+
+function renderSessionDetail(box, d) {
+  const id = d.identity;
+  $("spanMeta").textContent = d.open ? "running" : "";
+  box.append(...nodes([
+    el("span", { class: "kind", style: "--kc: var(--k-session)" }, "session"),
+    el("h2", null, identityLabel(id) || `${agentLabel(d.agent)} session`),
+    grid([
+      ["agent", agentLabel(d.agent)],
+      ["organization", id?.orgName], ["organization id", id?.orgId],
+      ["account", id?.accountName], ["account id", id?.accountId],
+      ["session id", d.sessionId], ["cwd", d.cwd],
+      ["turns", String(d.traces.length)], ["tokens", d.tokens ? fmtTok(d.tokens) : null],
+      ["start", new Date(d.startTs).toLocaleString()], ["duration", d.endTs !== null ? fmtDur(d.endTs - d.startTs) : "running…"],
+    ]),
+    id ? null : el("div", { class: "status-msg warning" }, "No account identity on these traces (API-key login, or recorded before identity capture)."),
+  ]));
+}
+
+function renderDetail() {
+  const box = $("detail");
+  box.replaceChildren();
+  if (S.shownSpan !== S.spanKey) { box.closest("section").scrollTop = 0; S.shownSpan = S.spanKey; } // a new span starts at the top; live refreshes keep the scroll
+  if (S.detail && S.spanKey === SESSION_NODE) { renderSessionDetail(box, S.detail); return; }
+  const s = S.detail?.spans.find((x) => keyOf(x) === S.spanKey);
+  if (!s) { $("spanMeta").textContent = ""; box.append(el("div", { class: "empty" }, "Select a span.")); return; }
+  $("spanMeta").textContent = s.phase === "S" ? "open" : "";
+  box.append(...nodes([
+    el("span", { class: "kind", style: kindStyle(s.kind) }, kindName(s.kind).replace("_", " ")),
+    el("h2", null, s.name),
+    s.level ? el("div", { class: `status-msg ${s.level === 2 ? "error" : "warning"}` }, `${s.level === 2 ? "ERROR" : "WARNING"}${s.statusMsg ? ": " + s.statusMsg : ""}`) : null,
+    grid([
+      ["kind", kindName(s.kind)], ["model", s.model], ["start", new Date(s.ts).toLocaleString()],
+      ["duration", s.endTs === null ? "running…" : fmtDur(s.endTs - s.ts)],
+      s.usage ? ["tokens", `in ${fmtTok(s.usage[0])} · out ${fmtTok(s.usage[1])} · cache read ${fmtTok(s.usage[2])} · cache write ${fmtTok(s.usage[3])}`] : null,
+      ["phase", s.phase === "F" ? "finished" : "started (open)"], ["span id", s.spanId], ["trace id", s.traceId],
+    ]),
+    s.in.length ? [el("h3", null, `Input · ${s.in.length}`), s.in.map(partBlock)] : null,
+    s.out.length ? [el("h3", null, `Output · ${s.out.length}`), s.out.map(partBlock)] : null,
+    Object.keys(s.attrs).length ? [el("h3", null, "Attributes"), el("div", { class: "part" }, el("pre", null, JSON.stringify(s.attrs, null, 2)))] : null]));
+}
+
+// ---------------------------------------------------------------- live updates
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => { $("dot").classList.add("on"); $("conn").textContent = "live"; };
+  es.onerror = () => { $("dot").classList.remove("on"); $("conn").textContent = "reconnecting…"; };
+  es.onmessage = async (e) => {
+    let ids = [];
+    try { ids = JSON.parse(e.data).traces || []; } catch { return; }
+    ids.forEach((id) => S.flash.add(id));
+    const before = S.sessionKey;
+    await loadTraces();
+    const current = S.sessions.find((s) => s.key === S.sessionKey);
+    if (before === S.sessionKey && current && current.turns.some((t) => ids.includes(t.traceId))) await selectSession(S.sessionKey, false);
+  };
+}
+
+$("q").addEventListener("input", renderSessions);
+$("agent").addEventListener("change", renderSessions);
+$("follow").addEventListener("change", () => { if ($("follow").checked) loadTraces(); });
+setInterval(() => { if (S.detail && S.detail.open) renderTree(); }, 1000);
+loadTraces().then(() => { if (!S.sessionKey && S.sessions[0]) selectSession(S.sessions[0].key, true); }).catch((err) => { $("conn").textContent = String(err); });
+connect();
+</script>
+</body>
+</html>

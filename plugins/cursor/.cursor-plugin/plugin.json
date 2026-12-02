@@ -1,0 +1,16 @@
+{
+  "name": "agent-trace",
+  "displayName": "Agent Trace",
+  "version": "0.1.2",
+  "description": "Lossless, local-first tracing of Cursor agent sessions in the ATF format: prompts, generations, thinking, tool / shell / MCP / skill calls, file edits and reads, subagents, compaction and token usage — to a portable .atf file.",
+  "license": "MIT",
+  "keywords": [
+    "observability",
+    "tracing",
+    "hooks",
+    "atf",
+    "agents"
+  ],
+  "category": "developer-tools",
+  "hooks": "./hooks/hooks.json"
+}

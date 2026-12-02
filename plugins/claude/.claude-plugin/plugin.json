@@ -1,0 +1,34 @@
+{
+  "name": "agent-trace",
+  "version": "0.1.2",
+  "description": "Lossless traces of coding-agent sessions: prompts, model output, tool / MCP / skill calls, subagents and token usage, written to a local .atf file or sent to RotaEngine.",
+  "author": {
+    "name": "RotaEngine"
+  },
+  "license": "MIT",
+  "keywords": [
+    "observability",
+    "tracing",
+    "hooks",
+    "atf",
+    "agents"
+  ],
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "RotaEngine URL",
+      "description": "Optional. Leave empty to write traces locally under ~/.agent-trace."
+    },
+    "public_key": {
+      "type": "string",
+      "title": "RotaEngine public key",
+      "description": "Optional. The public half of a RotaEngine key pair."
+    },
+    "secret_key": {
+      "type": "string",
+      "title": "RotaEngine secret key",
+      "description": "Optional. The secret half of a RotaEngine key pair; kept in your keychain.",
+      "sensitive": true
+    }
+  }
+}
