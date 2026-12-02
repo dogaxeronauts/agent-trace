@@ -32,10 +32,10 @@ main() {
   node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' \
     || die "node $(node -v) is too old; rota needs Node.js >= 22"
   command -v npm >/dev/null 2>&1 || die "npm not found (it ships with Node.js)"
-  command -v git >/dev/null 2>&1 || die "git not found; npm needs it to install from GitHub"
 
-  # AGENT_TRACE_REF pins a tag or commit (default: the main branch).
-  source="github:$ROTA_REPO${AGENT_TRACE_REF:+#$AGENT_TRACE_REF}"
+  # A GitHub tarball of the prebuilt repo: no git, no build. AGENT_TRACE_REF pins a
+  # tag or commit (default: the main branch).
+  source="https://github.com/$ROTA_REPO/archive/${AGENT_TRACE_REF:-refs/heads/main}.tar.gz"
   printf 'installing      %s\n' "$source"
   npm install -g --no-fund --no-audit --loglevel=error "$source" >/dev/null || die "npm install -g $source failed (see above)"
   command -v rota >/dev/null 2>&1 || die "installed, but rota is not on PATH; add \$(npm prefix -g)/bin to PATH"

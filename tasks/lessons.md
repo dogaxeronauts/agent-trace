@@ -113,3 +113,4 @@ README and a code comment stated the wrong order for Claude plugin options vs. e
 - Sahip adı değiştirirken regex'te kaçışlı biçimleri de ara (`rotaengine\/agent-trace` test regex'inde kaldı).
 - Kullanıcı geniş OAuth yetkisi istemiyor: `gh auth login --web` yerine tek repoya sınırlı fine-grained token (Contents: RW) öner; repoyu kullanıcı açsın.
 - Public repoda kişisel e-posta görünmesin: repo-yerel `user.email` = GitHub noreply.
+- `npm i -g github:…` (npm 10.9) iki kez kırık: `prepare`'in devDep'leri dış prefix'e gidiyor (tsc yok), prepare'siz olunca da silinen geçici klona junction bırakıyor. GitHub'dan dağıtımda derlenmiş çıktıyı commit'le ve `https://github.com/<o>/<r>/archive/<ref>.tar.gz` ile kur; kurulumu scratch `--prefix` ile gerçekten dene.

@@ -6,7 +6,7 @@ Lossless traces for AI agents. Every LLM call, tool, MCP call, skill and subagen
 
 ## Install: one command
 
-Needs Node.js 22+ and git. The installer installs `rota` from this repo (prebuilt, no build step), then runs `rota setup`:
+Needs Node.js 22+. The installer installs `rota` from this repo (prebuilt, no build step), then runs `rota setup`:
 
 ```sh
 # macOS / Linux
@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/dogaxeronauts/agent-trace/main/inst
 irm https://raw.githubusercontent.com/dogaxeronauts/agent-trace/main/install.ps1 | iex
 ```
 
-or by hand: `npm i -g github:dogaxeronauts/agent-trace` then `rota setup`.
+or by hand: `npm i -g https://github.com/dogaxeronauts/agent-trace/archive/refs/heads/main.tar.gz` then `rota setup`.
 
 `rota setup` asks three things, in your own terminal, once:
 
@@ -30,7 +30,7 @@ The pair is checked against the server and saved owner-only to `~/.rotaengine/ro
 
 Afterwards: restart the agent, send a prompt, and the traces arrive. `rota doctor` checks everything; `rota trace login` changes the key; `rota setup --remove` and `rota trace logout` undo it.
 
-The package is not published to npm: wherever this README says `npx @rotaengine/agent-trace <command>`, run `rota trace <command>` (or `npx github:dogaxeronauts/agent-trace <command>`). A RotaEngine trace server also serves the same flow as a page at `<server>/setup` (static copy: `site/index.html`).
+The package is not published to npm: wherever this README says `npx @rotaengine/agent-trace <command>`, run `rota trace <command>` (or `npx https://github.com/dogaxeronauts/agent-trace/archive/refs/heads/main.tar.gz <command>`). A RotaEngine trace server also serves the same flow as a page at `<server>/setup` (static copy: `site/index.html`).
 
 ## Per-agent install (what `rota setup` does for you)
 
