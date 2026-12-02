@@ -30,6 +30,33 @@ The pair is checked against the server and saved owner-only to `~/.rotaengine/ro
 
 Afterwards: restart the agent, send a prompt, and the traces arrive. `rota doctor` checks everything; `rota trace login` changes the key; `rota setup --remove` and `rota trace logout` undo it.
 
+### Where do the URL, token and keys come from?
+
+From the trace server, which is `rota trace ui` from this same package: it stores the traces, shows them in a web viewer and issues the keys. Whoever runs it issues the keys, on that machine:
+
+```sh
+rota trace keys enroll --name alice-laptop   # one-time enroll token (et-…), valid 15 min (--ttl 1m…24h)
+rota trace keys create --name alice-laptop   # a lasting key pair (pk-at-… + sk-at-…), secret shown once
+rota trace keys list                         # the keys issued so far
+rota trace keys revoke pk-at-…               # cut a key off
+```
+
+Keys live in `~/.agent-trace/keys.json` on the server machine, secrets stored only as a sha256 hash. An enroll token is the easy way to hand out access: send it to the person, they type it at the setup prompt, and setup trades it for their own key pair. Pick the case that fits you:
+
+**1. Just me, no server (start here).** Press **Enter** at the URL question. No key needed. See your traces with `rota trace ui` → http://127.0.0.1:4319.
+
+**2. Server and agent on the same machine.**
+
+```sh
+rota trace ui                                # terminal 1: leave it running
+rota trace keys enroll --name my-laptop      # terminal 2: prints the et-… token
+rota setup                                   # URL: http://127.0.0.1:4319, token: the et-… above
+```
+
+**3. A team sending to one server.** Run `rota trace ui --public-url https://trace.example.com` on a shared machine, issue one enroll token per person with `rota trace keys enroll --name <person>`, and send each person the URL and their token; they run the one-line install above. The server listens on `127.0.0.1` only, so other machines need an HTTPS reverse proxy (Caddy, nginx) or a tunnel in front of it; `--public-url` is the address they use.
+
+Hand tokens over in a private channel, never in an agent chat or a commit. A token is single-use and expires; issue a new one if it is lost.
+
 The package is not published to npm: wherever this README says `npx @rotaengine/agent-trace <command>`, run `rota trace <command>` (or `npx https://github.com/dogaxeronauts/agent-trace/archive/refs/heads/main.tar.gz <command>`). A RotaEngine trace server also serves the same flow as a page at `<server>/setup` (static copy: `site/index.html`).
 
 ## Per-agent install (what `rota setup` does for you)
