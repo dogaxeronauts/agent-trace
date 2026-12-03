@@ -633,8 +633,10 @@ export async function setup(ctx, opts) {
     let chosen = opts.agents?.filter((a) => !skip.has(a));
     if (chosen === undefined && opts.update) {
         chosen = [];
+        // sdk is a per-project connect, not a plugin: it has nothing to update and must never
+        // rewrite the .env / package.json of whatever folder `rota update` happens to run in.
         for (const name of AGENTS)
-            if (!skip.has(name) && (await isSetUp(all[name])))
+            if (name !== "sdk" && !skip.has(name) && (await isSetUp(all[name])))
                 chosen.push(name);
         if (chosen.length === 0) {
             ctx.log("no agent is set up yet: run rota setup first");

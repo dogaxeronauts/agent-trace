@@ -495,6 +495,17 @@ describe("setup / doctor", () => {
     assert.equal(existsSync(new CopilotInstaller(ctx).file), false, "copilot was detected but never set up");
   });
 
+  it("update never connects the agent project in the current folder", async () => {
+    let connects = 0;
+    const ctx = context({ statusLine: false, connect: async () => (connects++, 0) });
+    writeFileSync(join(ctx.cwd, "package.json"), JSON.stringify({ name: "some-agent", dependencies: { openai: "1.0.0" } }));
+    mkdirSync(join(ctx.home, ".codex"));
+    assert.equal(await setup(ctx, { agents: ["codex"], remove: false }), true);
+    assert.equal(await setup(ctx, { agents: undefined, remove: false, update: true }), true);
+    assert.equal(connects, 0);
+    assert.doesNotMatch(ctx.lines.join("\n"), /agents set up:.*sdk/);
+  });
+
   it("update says to run setup first when nothing is set up", async () => {
     const ctx = context();
     mkdirSync(join(ctx.home, ".codex"));
