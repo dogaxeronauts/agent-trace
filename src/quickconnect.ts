@@ -29,7 +29,12 @@ const REGISTER_MARKERS = [REGISTER_SPECIFIER, `"agent-trace/register"`, `'agent-
 export const GITIGNORE_ENTRIES = [".env", "*.agent-trace.bak"] as const;
 
 export class ConnectError extends Error {
-  override readonly name = "ConnectError";
+  override readonly name: string = "ConnectError";
+}
+
+/** The server answered 404: it predates (or disabled) approval requests. */
+export class ConnectUnsupportedError extends ConnectError {
+  override readonly name = "ConnectUnsupportedError";
 }
 
 // ---------------------------------------------------------------- detection
@@ -298,30 +303,78 @@ export interface EnrolledKey {
  * must persist the returned pair before anything else can fail.
  */
 export async function redeemEnroll(url: string, token: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Promise<EnrolledKey> {
-  const endpoint = endpointUrl(url, "v1/enroll");
-  let res: Response;
-  try {
-    res = await fetchImpl(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ token }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    const cause = err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err);
-    throw new ConnectError(`cannot reach ${endpoint.origin}${endpoint.pathname} (${cause}); check the URL and that the server is running`);
-  }
+  const { endpoint, res } = await postJson(url, "v1/enroll", { token }, fetchImpl, timeoutMs);
   if (res.status === 401) throw new ConnectError("the enroll token is invalid, expired or already used; ask your RotaEngine admin for a new one (agent-trace keys enroll)");
   if (res.status === 429) throw new ConnectError(`${endpoint.pathname}: too many attempts; wait a minute and retry`);
   if (res.status === 404) throw new ConnectError(`${endpoint.pathname}: 404 — this server does not enroll tokens; use a key pair (${PUBLIC_KEY_VAR} / ${SECRET_KEY_VAR}) instead`);
   if (!res.ok) throw new ConnectError(`${endpoint.pathname}: unexpected status ${res.status}`);
+  return keyPairFrom(endpoint, await jsonOf(endpoint, res));
+}
+
+/** An approval request the machine shows to the admin (POST /v1/connect). */
+export interface StartedApproval {
+  /** The machine's own polling secret; never print or log. */
+  deviceCode: string;
+  /** Shown on screen, read out to the admin. */
+  userCode: string;
+  expiresAt: string;
+  /** Seconds between polls. */
+  interval: number;
+}
+
+export type ApprovalPoll = { status: "pending" } | { status: "approved"; key: EnrolledKey };
+
+/** POST {url}/v1/connect: asks the server for a key an admin approves in the trace UI. */
+export async function startApproval(url: string, name: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Promise<StartedApproval> {
+  const { endpoint, res } = await postJson(url, "v1/connect", { name }, fetchImpl, timeoutMs);
+  if (res.status === 404) throw new ConnectUnsupportedError(`${endpoint.pathname}: this server can't take approval requests (it needs a newer agent-trace)`);
+  if (res.status === 429) throw new ConnectError(`${endpoint.pathname}: too many requests; wait a minute and retry`);
+  if (!res.ok) throw new ConnectError(`${endpoint.pathname}: unexpected status ${res.status}`);
+  const b = await jsonOf(endpoint, res);
+  const { deviceCode, userCode, expiresAt, interval } = b;
+  if (typeof deviceCode !== "string" || typeof userCode !== "string" || typeof expiresAt !== "string") throw new ConnectError(`${endpoint.pathname}: the response is not an approval request`);
+  const seconds = typeof interval === "number" && Number.isFinite(interval) ? Math.min(Math.max(interval, 1), 30) : 2;
+  return { deviceCode, userCode, expiresAt, interval: seconds };
+}
+
+/** POST {url}/v1/connect/poll: pending, or the approved key pair (handed over exactly once). */
+export async function pollApproval(url: string, deviceCode: string, fetchImpl: typeof fetch = fetch, timeoutMs = 10_000): Promise<ApprovalPoll> {
+  const { endpoint, res } = await postJson(url, "v1/connect/poll", { deviceCode }, fetchImpl, timeoutMs);
+  if (res.status === 202) return { status: "pending" };
+  if (res.status === 403) throw new ConnectError("the admin denied this request");
+  if (res.status === 401) throw new ConnectError("the approval request expired (10 minutes) or the server restarted; run setup again for a new code");
+  if (res.status === 429) throw new ConnectError(`${endpoint.pathname}: polling too fast; wait a minute and retry`);
+  if (!res.ok) throw new ConnectError(`${endpoint.pathname}: unexpected status ${res.status}`);
+  return { status: "approved", key: keyPairFrom(endpoint, await jsonOf(endpoint, res)) };
+}
+
+async function postJson(url: string, path: "v1/enroll" | "v1/connect" | "v1/connect/poll", payload: Record<string, string>, fetchImpl: typeof fetch, timeoutMs: number): Promise<{ endpoint: URL; res: Response }> {
+  const endpoint = endpointUrl(url, path);
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return { endpoint, res };
+  } catch (err) {
+    const cause = err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err);
+    throw new ConnectError(`cannot reach ${endpoint.origin}${endpoint.pathname} (${cause}); check the URL and that the server is running`);
+  }
+}
+
+async function jsonOf(endpoint: URL, res: Response): Promise<Record<string, unknown>> {
   let body: unknown;
   try {
     body = await res.json();
   } catch {
     throw new ConnectError(`${endpoint.pathname}: the response is not JSON`);
   }
-  const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+  return (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+}
+
+function keyPairFrom(endpoint: URL, b: Record<string, unknown>): EnrolledKey {
   if (typeof b.publicKey !== "string" || typeof b.secretKey !== "string" || !b.publicKey || !b.secretKey) throw new ConnectError(`${endpoint.pathname}: the response has no key pair`);
   return { publicKey: b.publicKey, secretKey: b.secretKey, org: typeof b.org === "string" ? b.org : null, keyName: typeof b.keyName === "string" ? b.keyName : null };
 }

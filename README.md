@@ -20,40 +20,41 @@ irm https://raw.githubusercontent.com/dogaxeronauts/agent-trace/main/install.ps1
 
 or by hand: `npm i -g https://github.com/dogaxeronauts/agent-trace/archive/refs/heads/main.tar.gz` then `rota setup`.
 
-`rota setup` asks three things, in your own terminal, once:
+`rota setup` asks one question, in your own terminal, once: **where should traces go?**
 
-1. **Trace server URL**, from your RotaEngine admin. Press Enter to keep traces on this machine (no key needed; `rota trace ui` shows them).
-2. **Enroll token** (`et-…`, hidden). It is single-use: setup trades it for a key pair.
-3. **No token?** Press Enter, then give the **public key** (`pk-at-…`) and the **secret key** (hidden).
+- **Just you, on this machine:** press **Enter**. No key, no server. See your traces with `rota trace ui` → http://127.0.0.1:4319.
+- **A team server:** paste its URL (ask whoever runs it). At the next prompt press **Enter** again: setup shows a code like `WDJB-MJHT` and waits. Tell the code to the admin; they press **Approve** in the trace viewer (or run `rota trace keys approve WDJB-MJHT`) and the key lands on your machine by itself. Nobody copies a token or a secret.
 
-The pair is checked against the server and saved owner-only to `~/.rotaengine/rotaengine.env`; then every coding agent found is connected (Claude Code and Copilot also get a green `● Rota Trace aktif` status line). Later runs reuse the saved key. Tokens and secrets are never arguments and never printed: never paste them into an agent chat. Without a terminal (CI, `--yes`) nothing is asked; set `AGENT_TRACE_URL` + `ROTAENGINE_ENROLL_TOKEN`, or the key pair, in the environment instead.
+The key is checked against the server and saved owner-only to `~/.rotaengine/rotaengine.env`; then every coding agent found is connected (Claude Code and Copilot also get a green `● Rota Trace aktif` status line). Later runs reuse the saved key. Tokens and secrets are never arguments and never printed: never paste them into an agent chat. Without a terminal (CI, `--yes`) nothing is asked; set `AGENT_TRACE_URL` + `ROTAENGINE_ENROLL_TOKEN`, or the key pair, in the environment instead.
 
 Afterwards: restart the agent, send a prompt, and the traces arrive. `rota doctor` checks everything; `rota trace login` changes the key; `rota setup --remove` and `rota trace logout` undo it.
 
-### Where do the URL, token and keys come from?
+### Where do the keys come from?
 
-From the trace server, which is `rota trace ui` from this same package: it stores the traces, shows them in a web viewer and issues the keys. Whoever runs it issues the keys, on that machine:
+From the trace server, which is `rota trace ui` from this same package: it stores the traces, shows them in a web viewer and issues the keys (`~/.agent-trace/keys.json` on that machine, secrets stored only as a sha256 hash). You normally never handle a key yourself:
+
+**1. Just me (start here).** Press **Enter** at the URL question. Traces stay on this machine; nothing to issue.
+
+**2. Server and agent on the same machine.** Run `rota trace ui`, then `rota setup` with `http://127.0.0.1:4319` as the URL. Setup creates the key from this machine's key store itself: no token, no second question.
+
+**3. A team sending to one server.** Run `rota trace ui --public-url https://trace.example.com` on a shared machine. It prints an **admin link** (`…/#admin=…`): open it in your browser and keep it private, it is what lets you approve. Each person runs the one-line install, pastes the URL, presses Enter and reads you their code; you press **Approve** next to it under **Connect requests** in the viewer. A code is valid for 10 minutes. The server listens on `127.0.0.1` only, so other machines need an HTTPS reverse proxy (Caddy, nginx) or a tunnel in front of it; `--public-url` is the address they use.
+
+Admins on a headless server approve from the terminal instead (the CLI reads the admin token from `~/.agent-trace/admin-token`):
 
 ```sh
-rota trace keys enroll --name alice-laptop   # one-time enroll token (et-…), valid 15 min (--ttl 1m…24h)
-rota trace keys create --name alice-laptop   # a lasting key pair (pk-at-… + sk-at-…), secret shown once
+rota trace keys requests                     # pending connect requests: code, name, address
+rota trace keys approve WDJB-MJHT            # create the key; that machine collects it
+rota trace keys deny WDJB-MJHT
+```
+
+Other ways to hand out access, for scripts and CI or servers that cannot take approval requests:
+
+```sh
+rota trace keys enroll --name alice-laptop   # one-time enroll token (et-…), valid 15 min (--ttl 1m…24h); paste it at the key prompt
+rota trace keys create --name alice-laptop   # a lasting key pair (pk-at-… + sk-at-…), secret shown once; type "key" at the prompt
 rota trace keys list                         # the keys issued so far
 rota trace keys revoke pk-at-…               # cut a key off
 ```
-
-Keys live in `~/.agent-trace/keys.json` on the server machine, secrets stored only as a sha256 hash. An enroll token is the easy way to hand out access: send it to the person, they type it at the setup prompt, and setup trades it for their own key pair. Pick the case that fits you:
-
-**1. Just me, no server (start here).** Press **Enter** at the URL question. No key needed. See your traces with `rota trace ui` → http://127.0.0.1:4319.
-
-**2. Server and agent on the same machine.**
-
-```sh
-rota trace ui                                # terminal 1: leave it running
-rota trace keys enroll --name my-laptop      # terminal 2: prints the et-… token
-rota setup                                   # URL: http://127.0.0.1:4319, token: the et-… above
-```
-
-**3. A team sending to one server.** Run `rota trace ui --public-url https://trace.example.com` on a shared machine, issue one enroll token per person with `rota trace keys enroll --name <person>`, and send each person the URL and their token; they run the one-line install above. The server listens on `127.0.0.1` only, so other machines need an HTTPS reverse proxy (Caddy, nginx) or a tunnel in front of it; `--public-url` is the address they use.
 
 Hand tokens over in a private channel, never in an agent chat or a commit. A token is single-use and expires; issue a new one if it is lost.
 
@@ -194,6 +195,7 @@ npx agent-trace connect --url http://127.0.0.1:4319 --public-key pk-at-…
 Key management commands:
 - `agent-trace keys list`
 - `agent-trace keys revoke <pk-at-…>`: the next request made with that key gets `401`.
+- `agent-trace keys requests` / `keys approve <code>` / `keys deny <code>`: connect requests from `rota setup` (see above).
 
 ## Coding agents
 

@@ -114,3 +114,11 @@ README and a code comment stated the wrong order for Claude plugin options vs. e
 - Kullanıcı geniş OAuth yetkisi istemiyor: `gh auth login --web` yerine tek repoya sınırlı fine-grained token (Contents: RW) öner; repoyu kullanıcı açsın.
 - Public repoda kişisel e-posta görünmesin: repo-yerel `user.email` = GitHub noreply.
 - `npm i -g github:…` (npm 10.9) iki kez kırık: `prepare`'in devDep'leri dış prefix'e gidiyor (tsc yok), prepare'siz olunca da silinen geçici klona junction bırakıyor. GitHub'dan dağıtımda derlenmiş çıktıyı commit'le ve `https://github.com/<o>/<r>/archive/<ref>.tar.gz` ile kur; kurulumu scratch `--prefix` ile gerçekten dene.
+
+## 2026-12-03 — anahtarsız kurulum
+- Var olan bir test dosyasına Write etmeden önce `git ls-files <yol>` ile bak; yeni testleri ayrı dosyaya koy.
+- `undefined` geçilen parametre default değeri tetikler; "yok" demek için testte `null` kullan.
+- Testlerde log dosyası adını varsaymadan koddan doğrula (`hook.log`).
+- Periyodik yenilenen listelerde satırları anahtarla tut, DOM'u yalnız küme değişince değiştir; yoksa yenilemeyle çakışan tıklama kaybolur.
+- Header'da sağa hizalı açılır panel, header sarınca sola düşer: dar ekranda viewport'a sabitle ve 390px'te ekran görüntüsüyle doğrula.
+- Playwright sandbox'ında `fs`/`process` yok; gizli token'ı tarayıcıya tek seferlik loopback redirect ile ver, araç çağrısına yazma.

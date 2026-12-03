@@ -5,6 +5,8 @@ export const URL_VAR = "AGENT_TRACE_URL";
 export const PUBLIC_KEY_VAR = "AGENT_TRACE_PUBLIC_KEY";
 export const SECRET_KEY_VAR = "AGENT_TRACE_SECRET_KEY";
 export const MODE_VAR = "AGENT_TRACE_MODE";
+/** Where `agent-trace ui` (the local viewer and collector) listens by default. */
+export const DEFAULT_UI_URL = "http://127.0.0.1:4319";
 /** Every variable the SDK reads starts with this; nothing else is taken from a project's .env. */
 export const ENV_PREFIX = "AGENT_TRACE_";
 export class RemoteConfigError extends Error {

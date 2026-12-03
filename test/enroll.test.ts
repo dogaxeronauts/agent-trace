@@ -156,7 +156,7 @@ describe("enroll + install endpoints", () => {
       assert.equal(ping.status, 200);
 
       assert.equal((await post(JSON.stringify({ token }))).status, 401, "single use");
-      const log = readOptional(join(cfg.home, "agent-trace.log")) ?? "";
+      const log = readOptional(join(cfg.home, "hook.log")) ?? "";
       assert.ok(!log.includes(body.secretKey) && !log.includes(token), "neither secret nor token is logged");
     } finally {
       await server.close();

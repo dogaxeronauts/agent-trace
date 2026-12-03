@@ -18,7 +18,8 @@ import { startUiServer } from "./ui/server.js";
 import { cliTarball } from "./ui/clitarball.js";
 import { collectorToken } from "./sdk/wire.js";
 import { KeyStore, type KeyRecord } from "./server/keys.js";
-import { parseAgentTraceDotenv, PUBLIC_KEY_VAR, SECRET_KEY_VAR, URL_VAR } from "./sdk/remote.js";
+import { DEFAULT_UI_URL, parseAgentTraceDotenv, PUBLIC_KEY_VAR, SECRET_KEY_VAR, URL_VAR } from "./sdk/remote.js";
+import { adminToken, ConnectStore, USER_CODE, type PendingConnect } from "./server/connect.js";
 import { DEFAULT_ENROLL_TTL_MS, ENROLL_TOKEN, EnrollError, EnrollStore, parseDuration } from "./server/enroll.js";
 import { embeddableBaseUrl, InstallScriptError, loadInstallScripts } from "./ui/installscripts.js";
 import { loadSetupPage } from "./ui/setuppage.js";
@@ -76,6 +77,8 @@ quick start (local):
   keys list | keys revoke <pk-at-…>                ingest keys (~/.agent-trace/keys.json, secrets stored as sha256)
   keys enroll --name <n> [--org <n>] [--org-id <id>] [--account <n>] [--account-id <id>] [--ttl 15m] [--url <base>]
                                                    one-time enroll token + the connect commands (single use, 1m-24h)
+  keys requests | keys approve <code> | keys deny <code> [--url <ui>]
+                                                   approve the code \`rota setup\` shows (same as the UI's Connect requests)
   status                                           config and install state
 
 config: ~/.agent-trace/config.json {"mode":"stop|stream","fileDir":"…"}
@@ -293,17 +296,20 @@ async function ui(args: string[]): Promise<void> {
   const token = collectorToken(true) ?? fail("could not create the collector token");
   const keys = KeyStore.at(cfg.home);
   const publicUrl = flagValue(args, "--public-url");
+  const admin = adminToken(true) ?? fail("could not create the admin token");
   const server = await startUiServer({
     fileDir,
     port,
     htmlPath: join(ROOT, "ui", "index.html"),
-    ingest: { cfg: { ...cfg, fileDir }, token, keys, enroll: EnrollStore.at(cfg.home) },
+    ingest: { cfg: { ...cfg, fileDir }, token, keys, enroll: EnrollStore.at(cfg.home), connect: new ConnectStore(keys) },
+    adminToken: admin,
     cliTarball: cliTarball({ packageRoot: ROOT, outDir: join(cfg.home, "cli") }),
     installScripts: loadInstallScripts(join(ROOT, "ui", "install")),
     setupPage: loadSetupPage(join(ROOT, "ui", "setup.html")),
     ...(publicUrl !== undefined ? { publicUrl } : {}),
   });
   out(`agent-trace ui → ${server.url}  (setup page ${server.url}/setup; watching ${fileDir}, ${server.index.list().length} traces; collector POST ${server.url}/v1/turns; Ctrl+C to stop)`);
+  out(`admin    ${(publicUrl ?? server.url).replace(/\/+$/, "")}/#admin=${admin}   (approve connect requests; keep this link private)`);
   const stop = (): void => {
     void server.close().finally(() => process.exit(0));
   };
@@ -315,7 +321,6 @@ async function ui(args: string[]): Promise<void> {
 
 const KEY_FLAGS = ["--name", "--org", "--org-id", "--account", "--account-id", "--apply"] as const;
 const ENROLL_FLAGS = ["--name", "--org", "--org-id", "--account", "--account-id", "--ttl", "--url"] as const;
-const DEFAULT_UI_URL = "http://127.0.0.1:4319";
 
 /** `keys enroll`: a one-time token; the only place it is ever shown. */
 function enrollCommand(rest: string[]): void {
@@ -361,7 +366,52 @@ function describeKey(k: KeyRecord): string {
   return `${k.publicKey}  ${k.name.padEnd(16)}  ${who.padEnd(32)}  ${k.revokedAt ? `revoked ${k.revokedAt}` : `created ${k.createdAt}`}`;
 }
 
-function keysCommand(args: string[]): void {
+const REQUEST_FLAGS = ["--url"] as const;
+
+/** `keys requests|approve|deny`: the running UI's admin endpoints, for a server without a browser. */
+async function connectRequestsCommand(sub: "requests" | "approve" | "deny", rest: string[]): Promise<void> {
+  const unknown = rest.filter((a) => a.startsWith("--") && !(REQUEST_FLAGS as readonly string[]).includes(a));
+  if (unknown.length) fail(`unknown flag ${unknown[0]} for keys ${sub}`);
+  const base = (flagValue(rest, "--url") ?? DEFAULT_UI_URL).replace(/\/+$/, "");
+  const token = adminToken(false) ?? fail("no admin token yet (~/.agent-trace/admin-token); start the trace UI once: agent-trace ui");
+  const code = sub === "requests" ? "" : (rest.find((a, i) => !a.startsWith("--") && rest[i - 1] !== "--url") ?? "").trim().toUpperCase();
+  if (sub !== "requests" && !USER_CODE.test(code)) fail(`usage: agent-trace keys ${sub} <code> [--url <ui>]   (the code setup shows, like WDJB-MJHT)`);
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+  let res: Response;
+  try {
+    res =
+      sub === "requests"
+        ? await fetch(`${base}/api/connect/requests`, { headers, signal: AbortSignal.timeout(10_000) })
+        : await fetch(`${base}/api/connect/${sub}`, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ userCode: code }),
+            signal: AbortSignal.timeout(10_000),
+          });
+  } catch (err) {
+    fail(`cannot reach the trace UI at ${base} (${err instanceof Error ? err.message : String(err)}); is \`agent-trace ui\` running? (--url <ui>)`);
+  }
+  let body: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = await res.json();
+    if (typeof parsed === "object" && parsed !== null) body = parsed as Record<string, unknown>;
+  } catch {
+    // the status in the message below says enough
+  }
+  const error = typeof body.error === "string" ? body.error : `status ${res.status}`;
+  if (res.status === 401) fail(`${base} did not accept the admin token (another AGENT_TRACE_HOME, or another machine): ${error}`);
+  if (!res.ok) fail(`${sub}: ${error}`);
+  if (sub === "requests") {
+    const list = Array.isArray(body.requests) ? (body.requests as PendingConnect[]) : [];
+    out(list.length ? list.map((r) => `${r.userCode}  ${r.name.padEnd(24)}  from ${r.from.padEnd(16)}  expires ${r.expiresAt}`).join("\n") : "no pending connect requests");
+    return;
+  }
+  const name = typeof body.name === "string" ? body.name : "";
+  if (sub === "approve") out(`approved ${code} (${name}) → key ${typeof body.publicKey === "string" ? body.publicKey : "?"}; the machine picks it up within a few seconds`);
+  else out(`denied ${code} (${name})`);
+}
+
+function keysCommand(args: string[]): void | Promise<void> {
   const store = KeyStore.at(loadConfig().home);
   const [sub, ...rest] = args;
   switch (sub) {
@@ -398,6 +448,10 @@ function keysCommand(args: string[]): void {
     }
     case "enroll":
       return enrollCommand(rest);
+    case "requests":
+    case "approve":
+    case "deny":
+      return connectRequestsCommand(sub, rest);
     case "revoke": {
       const pk = rest[0] ?? fail("usage: agent-trace keys revoke <pk-at-…>");
       if (!store.revoke(pk)) fail(`no active key ${pk}`);
@@ -405,7 +459,7 @@ function keysCommand(args: string[]): void {
       return;
     }
     default:
-      fail("usage: agent-trace keys create|enroll|list|revoke");
+      fail("usage: agent-trace keys create|enroll|list|revoke|requests|approve|deny");
   }
 }
 

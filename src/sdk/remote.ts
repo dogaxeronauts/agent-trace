@@ -29,6 +29,8 @@ export const URL_VAR = "AGENT_TRACE_URL";
 export const PUBLIC_KEY_VAR = "AGENT_TRACE_PUBLIC_KEY";
 export const SECRET_KEY_VAR = "AGENT_TRACE_SECRET_KEY";
 export const MODE_VAR = "AGENT_TRACE_MODE";
+/** Where `agent-trace ui` (the local viewer and collector) listens by default. */
+export const DEFAULT_UI_URL = "http://127.0.0.1:4319";
 
 /** Every variable the SDK reads starts with this; nothing else is taken from a project's .env. */
 export const ENV_PREFIX = "AGENT_TRACE_";
@@ -58,7 +60,7 @@ export function normalizeBaseUrl(raw: string): string {
 }
 
 /** `{base}/{path}` keeping the base's path prefix: …/agenttrace + v1/turns → …/agenttrace/v1/turns. */
-export function endpointUrl(base: string, path: "v1/turns" | "v2/batch" | "v1/ping" | "v1/enroll" | "cli.tgz" | "install.sh" | "install.ps1"): URL {
+export function endpointUrl(base: string, path: "v1/turns" | "v2/batch" | "v1/ping" | "v1/enroll" | "v1/connect" | "v1/connect/poll" | "cli.tgz" | "install.sh" | "install.ps1"): URL {
   return new URL(path, base.endsWith("/") ? base : `${base}/`);
 }
 

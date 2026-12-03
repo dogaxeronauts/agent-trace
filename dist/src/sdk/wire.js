@@ -198,8 +198,12 @@ export function collectorToken(create = false) {
     const fromEnv = process.env.AGENT_TRACE_TOKEN;
     if (fromEnv && fromEnv.length >= 16)
         return fromEnv;
+    return ownerToken(TOKEN_FILE, create);
+}
+/** A random token in `~/.agent-trace/<file>`, created owner-only on first use when `create`. */
+export function ownerToken(file, create = false) {
     const home = agentTraceHome();
-    const path = join(home, TOKEN_FILE);
+    const path = join(home, file);
     try {
         const t = readFileSync(path, "utf8").trim();
         if (t.length >= 16)

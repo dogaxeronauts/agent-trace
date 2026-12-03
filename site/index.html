@@ -173,8 +173,10 @@ footer { border-top: 1px solid var(--line); margin-top: 16px; padding: 16px 0 32
       </li>
 
       <li>
-        <h2>Add your RotaEngine key</h2>
-        <p class="lead">Saves the key pair to <code>~/.rotaengine/rotaengine.env</code> (owner-only), after the server has accepted it. Every connected agent picks it up from there.</p>
+        <h2>Get a key (no copying needed)</h2>
+        <p class="lead"><b>Just you, on this machine?</b> Skip this step: traces stay here and show up in this viewer.</p>
+        <p class="lead"><b>A team server?</b> When <code>rota setup</code> asks for a key, press Enter. It shows a code like <code>WDJB-MJHT</code>; tell it to whoever runs this server. They press <b>Approve</b> under <b>Connect requests</b> in the trace viewer (or run <code>rota trace keys approve WDJB-MJHT</code>) and the key lands on your machine by itself.</p>
+        <p class="lead">Already have a public/secret key pair? Save it with the command below. It goes to <code>~/.rotaengine/rotaengine.env</code> (owner-only), after the server has accepted it. Every connected agent picks it up from there.</p>
         <label class="field" for="pk">public key (optional, fills in the command)
           <input id="pk" type="text" autocomplete="off" spellcheck="false" placeholder="pk-at-…" aria-describedby="pk-hint">
         </label>
@@ -190,7 +192,6 @@ footer { border-top: 1px solid var(--line); margin-top: 16px; padding: 16px 0 32
           <pre class="cmd" id="cmd-login" role="tabpanel"></pre>
         </div>
         <p class="note"><b>The secret key never goes into a chat.</b> <code>rota trace login</code> asks for it at a hidden prompt in your own terminal (or reads <code>AGENT_TRACE_SECRET_KEY</code>). Pasted into an agent, it would end up in the transcript and in the traces.</p>
-        <p class="hint">Trying it locally? Skip this step: traces stay on this machine and show up in <code>agent-trace ui</code>.</p>
       </li>
 
       <li>

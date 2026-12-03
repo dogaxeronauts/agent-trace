@@ -1,26 +1,29 @@
 import { join, resolve } from "node:path";
 import { KEY_VALUE, PUBLIC_PREFIX, saveKeyPair } from "./login.js";
-import { ConnectError, ENROLL_TOKEN_VAR } from "./quickconnect.js";
+import { ConnectError, ConnectUnsupportedError, ENROLL_TOKEN_VAR } from "./quickconnect.js";
 import { CONFIG_DIR, CONFIG_FILE, parseRotaConfig, removeEnvKeys, RotaConfigError } from "./rotaconfig.js";
-import { normalizeBaseUrl, PUBLIC_KEY_VAR, RemoteConfigError, SECRET_KEY_VAR, URL_VAR } from "./sdk/remote.js";
+import { DEFAULT_UI_URL, normalizeBaseUrl, PUBLIC_KEY_VAR, RemoteConfigError, SECRET_KEY_VAR, URL_VAR } from "./sdk/remote.js";
 import { ENROLL_TOKEN } from "./server/enroll.js";
 /**
  * The first part of `rota setup`: where traces go. Asked once, in the user's own
  * terminal, and remembered in rotaengine.env:
  *
- *   1. trace server URL        Enter = keep traces on this machine
- *   2. enroll token (hidden)   single-use, traded for a key pair
- *   3. otherwise               public key, then secret key (hidden)
+ *   1. trace server URL        Enter = just you: traces stay on this machine
+ *   2. a server on this host   setup creates the key itself (same user, same files)
+ *   3. a team server           Enter = show a code the admin approves in the trace UI;
+ *                              or an enroll token (et-…); or "key" for a key pair
  *
- * The pair is checked against the server before it is saved (an enroll token is
- * spent by the trade, so that pair is saved first and checked after). Tokens and
- * secrets are never printed and never taken as arguments. Without a terminal
- * (CI, an agent's tool call) nothing is asked and setup goes on as before.
+ * A key pair that is typed in is checked against the server before it is saved; a
+ * handed-over pair (approval, enroll token) is saved first, since it exists only
+ * once, and checked after. Tokens and secrets are never printed and never taken as
+ * arguments. Without a terminal (CI, an agent's tool call) nothing is asked.
  */
 export class OnboardError extends Error {
     name = "OnboardError";
 }
 const ATTEMPTS = 3;
+const KEY_WORDS = new Set(["key", "keys", "pair"]);
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const LOCAL_WORDS = new Set(["local", "none", "-"]);
 const present = (v) => (v === undefined || v.trim() === "" ? undefined : v.trim());
 /** `--config <file>`, else ./rotaengine.env when it exists, else ~/.rotaengine/rotaengine.env (findRotaConfig's order). */
@@ -64,7 +67,9 @@ export async function onboard(io, configFlag) {
             io.out("traces    stay on this machine; run `rota setup` in your own terminal to send them to a RotaEngine server");
         return "skipped";
     }
-    io.out("Where should traces go? Your RotaEngine admin gives you the server URL and an enroll token (or a key pair).");
+    io.out("Where should traces go?");
+    io.out("  · Just you, on this machine: press Enter. Traces stay here; view them with `rota trace ui`.");
+    io.out("  · A team server: paste its URL (ask whoever runs it).");
     const url = await askUrl(io, knownUrl);
     if (url === undefined) {
         if (current.url !== undefined) {
@@ -74,21 +79,24 @@ export async function onboard(io, configFlag) {
         else {
             io.out("traces    stay on this machine; run `rota setup` again any time to add a server");
         }
+        io.out(`view      rota trace ui → ${DEFAULT_UI_URL}`);
         return "local";
     }
-    const enrolled = await tryEnroll(io, url);
-    if (enrolled !== undefined) {
-        saveKeyPair(path, text, { url, publicKey: enrolled.publicKey, secretKey: enrolled.secretKey }, io.write);
+    if (present(io.env[ENROLL_TOKEN_VAR]) === undefined && isLoopback(url) && (await tryLocalKey(io, path, text, url)))
+        return "saved";
+    const handed = await askForKey(io, url);
+    if (handed !== undefined) {
+        saveKeyPair(path, text, { url, publicKey: handed.key.publicKey, secretKey: handed.key.secretKey }, io.write);
         let check = "";
         try {
-            check = describe(await io.ping({ url, auth: { kind: "basic", publicKey: enrolled.publicKey, secretKey: enrolled.secretKey } }));
+            check = describe(await io.ping({ url, auth: { kind: "basic", publicKey: handed.key.publicKey, secretKey: handed.key.secretKey } }));
         }
         catch (err) {
             if (!(err instanceof ConnectError))
                 throw err;
             io.out(`warn      the new key was saved but the check failed: ${err.message}`);
         }
-        io.out(`ok        enrolled ${enrolled.publicKey} on ${hostOf(url)}${check}`);
+        io.out(`ok        ${handed.how} → key ${handed.key.publicKey} on ${hostOf(url)}${check}`);
         io.out(`saved     ${path}`);
         return "saved";
     }
@@ -139,21 +147,88 @@ async function askUrl(io, known) {
         }
     }
 }
-/** A key pair from an enroll token, or undefined when the user has a key pair instead. */
-async function tryEnroll(io, url) {
+/** http(s)://127.0.0.1, localhost or [::1]: a server this user runs on this machine. */
+export function isLoopback(url) {
+    try {
+        return LOOPBACK_HOSTS.has(new URL(url).hostname.toLowerCase());
+    }
+    catch {
+        return false;
+    }
+}
+/**
+ * A server on this machine shares this user's key store: create the key here, no
+ * token. When the server does not take it (it runs with another AGENT_TRACE_HOME,
+ * or as another user) the key is revoked and the remote path is used.
+ */
+async function tryLocalKey(io, path, text, url) {
+    let key;
+    try {
+        key = io.createLocalKey(io.clientName);
+    }
+    catch (err) {
+        io.out(`note      could not create a key on this machine (${err instanceof Error ? err.message : String(err)}); asking the server instead`);
+        return false;
+    }
+    let ping;
+    try {
+        ping = await io.ping({ url, auth: { kind: "basic", publicKey: key.publicKey, secretKey: key.secretKey } });
+    }
+    catch (err) {
+        revokeQuietly(io, key.publicKey);
+        if (!(err instanceof ConnectError))
+            throw err;
+        io.out(`note      the server on ${hostOf(url)} does not use this machine's key store (${err.message}); asking it instead`);
+        return false;
+    }
+    saveKeyPair(path, text, { url, publicKey: key.publicKey, secretKey: key.secretKey }, io.write);
+    io.out(`ok        server on this machine → created key ${key.publicKey} (no token needed)${describe(ping)}`);
+    io.out(`saved     ${path}`);
+    return true;
+}
+function revokeQuietly(io, publicKey) {
+    try {
+        io.revokeLocalKey(publicKey);
+    }
+    catch (err) {
+        io.out(`warn      could not revoke the unused key ${publicKey} (${err instanceof Error ? err.message : String(err)}); \`rota trace keys revoke ${publicKey}\` removes it`);
+    }
+}
+/**
+ * A key pair handed over by the server: approved by an admin (Enter) or traded for
+ * an enroll token. Undefined when the user has a public/secret key pair to type.
+ */
+async function askForKey(io, url) {
     const fromEnv = present(io.env[ENROLL_TOKEN_VAR]);
+    let approvalOffered = fromEnv === undefined;
     for (let attempt = 1;; attempt++) {
-        const token = fromEnv ?? (await io.askSecret("Enroll token (et-…, input hidden; Enter if you have a public/secret key pair): "));
-        if (token === "")
+        const question = approvalOffered
+            ? 'Enter = ask the admin to approve this machine (recommended) · paste an enroll token (et-…) · or type "key" for a public/secret key pair (input hidden): '
+            : 'Enroll token (et-…, input hidden; Enter or "key" if you have a public/secret key pair): ';
+        const answer = fromEnv ?? (await io.askSecret(question));
+        if (answer === "" && approvalOffered) {
+            try {
+                return { key: await waitForApproval(io, url), how: "approved" };
+            }
+            catch (err) {
+                if (!(err instanceof ConnectUnsupportedError))
+                    throw err;
+                io.out(`note      ${err.message}; use an enroll token or a key pair`);
+                approvalOffered = false;
+                attempt--;
+                continue;
+            }
+        }
+        if (answer === "" || KEY_WORDS.has(answer.toLowerCase()))
             return undefined;
-        if (!ENROLL_TOKEN.test(token)) {
+        if (!ENROLL_TOKEN.test(answer)) {
             if (fromEnv !== undefined)
                 throw new OnboardError(`${ENROLL_TOKEN_VAR} does not look like an enroll token (et- followed by 32 characters); nothing was saved`);
             retryOrFail(io, attempt, "that is not an enroll token (et- followed by 32 characters)");
             continue;
         }
         try {
-            return await io.enroll(url, token);
+            return { key: await io.enroll(url, answer), how: "enrolled" };
         }
         catch (err) {
             if (!(err instanceof ConnectError))
@@ -163,6 +238,42 @@ async function tryEnroll(io, url) {
             retryOrFail(io, attempt, err.message);
         }
     }
+}
+/** Shows an approval code and polls until the admin approves it (or denies, or it expires). */
+async function waitForApproval(io, url) {
+    let started;
+    try {
+        started = await io.startApproval(url, io.clientName);
+    }
+    catch (err) {
+        if (err instanceof ConnectUnsupportedError || !(err instanceof ConnectError))
+            throw err;
+        throw new OnboardError(`${err.message}; nothing was saved`);
+    }
+    const expiresMs = Date.parse(started.expiresAt);
+    const lifetimeMs = Number.isFinite(expiresMs) ? Math.max(expiresMs - Date.now(), 0) : 10 * 60_000;
+    const minutes = Math.max(Math.round(lifetimeMs / 60_000), 1);
+    io.out(`approval  code ${started.userCode}   (${io.clientName} · expires in ${minutes} min)`);
+    io.out(`          Tell your admin this code; they approve it in the trace UI → "Connect requests"`);
+    io.out(`          (or on the server: rota trace keys approve ${started.userCode}).`);
+    io.out("waiting   for approval… (Ctrl-C to cancel)");
+    const intervalMs = started.interval * 1000;
+    const maxPolls = Math.ceil(lifetimeMs / intervalMs) + 2;
+    for (let poll = 0; poll < maxPolls; poll++) {
+        await io.sleep(intervalMs);
+        let result;
+        try {
+            result = await io.pollApproval(url, started.deviceCode);
+        }
+        catch (err) {
+            if (!(err instanceof ConnectError))
+                throw err;
+            throw new OnboardError(`${err.message}; nothing was saved`);
+        }
+        if (result.status === "approved")
+            return result.key;
+    }
+    throw new OnboardError("the approval code expired before anyone approved it; nothing was saved (run `rota setup` again for a new code)");
 }
 function retryOrFail(io, attempt, message) {
     if (attempt >= ATTEMPTS)

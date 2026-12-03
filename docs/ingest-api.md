@@ -100,6 +100,72 @@ Content-Type: application/json
 - **Logging:** neither the token nor the secret key is logged; only the new public key and name.
 - **Minting (test UI):** `agent-trace keys enroll --name <n> [--org …] [--org-id …] [--account …] [--account-id …] [--ttl 15m] [--url <base>]` prints the token once together with the install and connect commands.
 
+## `POST /v1/connect`, `POST /v1/connect/poll` (optional, recommended)
+
+Connect requests let a machine get a key with **nothing copied**: the machine shows a short code, an admin approves it, and the key is delivered to the machine. This is what `rota setup` does when you press Enter at the key prompt.
+
+```http
+POST /v1/connect
+Content-Type: application/json
+
+{"name": "ada@laptop"}
+```
+
+```http
+200 {"deviceCode": "dc-<base64url, 32 chars>", "userCode": "WDJB-MJHT", "expiresAt": "2026-…Z", "interval": 2}
+404 {"error": "connect requests disabled"}
+429 {"error": "too many connect requests; wait a minute"}   10 / minute / client address, or 50 requests already pending
+```
+
+The machine then polls every `interval` seconds until it gets an answer other than 202:
+
+```http
+POST /v1/connect/poll
+Content-Type: application/json
+
+{"deviceCode": "dc-…"}
+```
+
+```http
+202 {"status": "pending"}
+200 {"publicKey": "pk-at-…", "secretKey": "sk-at-…", "org": "Acme" | null, "keyName": "ada@laptop"}   once
+403 {"status": "denied", "error": "the admin denied this request"}
+401 {"error": "invalid or expired connect request"}   unknown, expired, already collected, or the server restarted
+429 {"error": "polling too fast; wait a minute"}      120 / minute / client address
+```
+
+- **No `Authorization` header.** The `deviceCode` is the machine's own secret: it is never shown to the admin and the server keeps only `sha256(deviceCode)`, compared in constant time. The `userCode` is what the person reads out loud: 8 characters without look-alikes (`0/O/1/I/L`).
+- **Lifetime:** 10 minutes, at most 50 pending requests. State is held **in memory only**: a restart forgets every request and no secret ever reaches the disk.
+- **Exactly once:** the key pair is returned by the first poll after approval, then the request is dropped. An approved key that is never collected is revoked when the request expires.
+- **`name`:** shown to the admin next to the code; letters, digits, `_ . @ - space`, at most 64 characters (anything else is replaced).
+- **Logging:** only the user code, name, client address and public key. Never the device code or the secret key.
+- **Clients:** a 404 on `POST /v1/connect` means the server does not support connect requests; `rota setup` then falls back to the enroll token / key pair prompt.
+
+### Admin: `GET /api/connect/requests`, `POST /api/connect/approve`, `POST /api/connect/deny`
+
+```http
+GET /api/connect/requests
+Authorization: Bearer <admin token>
+
+200 {"requests": [{"userCode": "WDJB-MJHT", "name": "ada@laptop", "from": "10.0.0.7", "createdAt": "…", "expiresAt": "…"}]}
+```
+
+```http
+POST /api/connect/approve        (or /api/connect/deny)
+Authorization: Bearer <admin token>
+Content-Type: application/json
+
+{"userCode": "WDJB-MJHT"}
+
+200 {"ok": true, "publicKey": "pk-at-…", "name": "ada@laptop"}   (deny: {"ok": true, "name": …})
+401 {"error": "admin token required: …"}
+404 {"error": "invalid or expired connect request"}   unknown, expired or already decided
+```
+
+- **Admin token:** `~/.agent-trace/admin-token` on the server machine (owner-only, created by `agent-trace ui`). The request address is **never** trusted on its own: behind a reverse proxy every request comes from `127.0.0.1`. Without an admin token the three endpoints answer 404.
+- **In the viewer:** `agent-trace ui` prints an admin link `<base>/#admin=<token>`. The token is in the URL fragment, so it never reaches the server's or a proxy's logs; the page keeps it in `sessionStorage` for that tab, strips it from the address bar and shows **Connect requests** with Approve / Deny.
+- **From a terminal:** `agent-trace keys requests`, `keys approve <code>`, `keys deny <code>` (`--url`, default `http://127.0.0.1:4319`) read the admin token file and call these endpoints.
+
 ## `GET /install.sh`, `GET /install.ps1` (optional, recommended)
 
 The installers. They install the `rota` command and record the server URL; connecting is then `rota trace connect --stream|--stop` in the agent's folder.

@@ -87,6 +87,36 @@
   .part pre.full { max-height: none; }
   button.link { background: none; border: 0; color: var(--sel-line); cursor: pointer; font: inherit; font-size: 11px; padding: 0; }
 
+  .connect-wrap { position: relative; }
+  .connect-btn { background: none; color: var(--muted); font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .connect-btn:hover, .connect-btn[aria-expanded="true"] { color: var(--text); border-color: var(--sel-line); }
+  .connect-btn .n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--sel-line); color: #fff; font-size: 11px; font-weight: 650; line-height: 18px; text-align: center; }
+  .connect-btn .n[hidden] { display: none; }
+  .connect-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 10; width: 440px; max-width: calc(100vw - 32px); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); padding: 12px; }
+  .connect-panel[hidden] { display: none; }
+  .connect-panel h2 { font-size: 13px; margin: 0 0 4px; }
+  .connect-panel .hint { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+  .connect-panel .hint code { background: var(--hover); padding: 1px 4px; border-radius: 4px; }
+  .creq { display: grid; grid-template-columns: 92px minmax(0, 1fr) 132px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .creq .code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; font-weight: 650; letter-spacing: 0.04em; }
+  .creq .who { min-width: 0; }
+  .creq .who div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .creq .who .sub { color: var(--muted); font-size: 11.5px; }
+  .creq .acts { display: flex; gap: 6px; justify-content: flex-end; }
+  .creq button { font: inherit; font-size: 12px; border-radius: 6px; padding: 3px 9px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .creq button.ok { background: var(--sel-line); border-color: var(--sel-line); color: #fff; }
+  .creq button:disabled { opacity: 0.55; cursor: default; }
+  .connect-msg { font-size: 12px; margin-top: 8px; color: var(--muted); word-break: break-word; }
+  .connect-msg.err { color: var(--err); }
+  /* The header wraps on narrow screens and the button can land on the left; pin the panel to the viewport instead. */
+  @media (max-width: 760px) {
+    .connect-panel { position: fixed; left: 16px; right: 16px; top: auto; width: auto; max-width: none; margin-top: 8px; }
+  }
+  @media (max-width: 520px) {
+    .creq { grid-template-columns: minmax(0, 1fr) 132px; }
+    .creq .code { grid-column: 1 / -1; }
+  }
+
   @media (max-width: 1000px) {
     main { grid-template-columns: 1fr; grid-auto-rows: minmax(240px, auto); overflow: auto; }
     section { border-right: 0; border-bottom: 1px solid var(--line); max-height: 70vh; }
@@ -102,6 +132,15 @@
   <select id="agent" aria-label="Agent"><option value="">All agents</option><option value="cursor">Cursor</option><option value="claude-code">Claude Code</option></select>
   <label class="toggle"><input id="follow" type="checkbox" checked> Follow latest</label>
   <a class="setup-link" href="/setup">Set up an agent</a>
+  <span class="connect-wrap">
+    <button id="connectBtn" class="connect-btn" type="button" aria-expanded="false" aria-controls="connectPanel">Connect requests <span id="connectCount" class="n" hidden></span></button>
+    <div id="connectPanel" class="connect-panel" role="dialog" aria-label="Connect requests" hidden>
+      <h2>Connect requests</h2>
+      <p class="hint">A machine running <code>rota setup</code> shows a code like <code>WDJB-MJHT</code>. Approve the matching code and its key lands on that machine.</p>
+      <div id="connectList"></div>
+      <div id="connectMsg" class="connect-msg" role="status"></div>
+    </div>
+  </span>
 </header>
 <main>
   <section><div class="pane-title"><span>Sessions</span><span id="count"></span></div><div id="traces"></div></section>
@@ -389,6 +428,138 @@ function connect() {
     if (before === S.sessionKey && current && current.turns.some((t) => ids.includes(t.traceId))) await selectSession(S.sessionKey, false);
   };
 }
+
+// ---------------------------------------------------------------- connect requests (admin)
+// The admin token arrives once in the URL fragment (`#admin=…`, never sent to the
+// server), is kept for this tab only and removed from the address bar.
+const ADMIN_KEY = "agent-trace-admin";
+const CONNECT_REFRESH_MS = 3000;
+/** rows: userCode → its DOM row, kept across refreshes so a click never lands on a node the poll just replaced. */
+const C = { token: null, requests: [], busy: new Set(), timer: null, rows: new Map() };
+
+function readAdminToken() {
+  const m = /(?:^#|&)admin=([A-Za-z0-9_-]{16,128})(?:&|$)/.exec(location.hash);
+  try {
+    if (m) {
+      sessionStorage.setItem(ADMIN_KEY, m[1]);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    return sessionStorage.getItem(ADMIN_KEY);
+  } catch {
+    if (m) history.replaceState(null, "", location.pathname + location.search);
+    return m ? m[1] : null;
+  }
+}
+
+function forgetAdminToken() {
+  C.token = null;
+  try { sessionStorage.removeItem(ADMIN_KEY); } catch { /* storage blocked: nothing kept */ }
+}
+
+async function adminFetch(path, body) {
+  const init = { cache: "no-store", headers: { Authorization: `Bearer ${C.token}` } };
+  if (body !== undefined) {
+    init.method = "POST";
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, init);
+  let data = {};
+  try { data = await r.json(); } catch { /* empty or non-JSON answer */ }
+  if (r.status === 401) forgetAdminToken();
+  if (!r.ok) throw new Error(data.error || `${r.status} ${path}`);
+  return data;
+}
+
+function connectMsg(text, isErr) {
+  const m = $("connectMsg");
+  m.textContent = text || "";
+  m.classList.toggle("err", Boolean(isErr));
+}
+
+function expiresIn(iso) {
+  const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000));
+  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s left` : `${s}s left`;
+}
+
+function renderConnect() {
+  const n = C.requests.length;
+  const badge = $("connectCount");
+  badge.textContent = String(n);
+  badge.hidden = n === 0;
+  const list = $("connectList");
+  if (!C.token || n === 0) {
+    C.rows.clear();
+    list.replaceChildren(!C.token
+      ? el("p", { class: "hint" }, "To approve, open the admin link ", el("code", null, "rota trace ui"), " printed (or run ", el("code", null, "rota trace keys approve <code>"), ").")
+      : el("p", { class: "hint" }, "No pending requests. Run ", el("code", null, "rota setup"), " on the machine you want to connect and press Enter at the key prompt."));
+    return;
+  }
+  const live = new Set(C.requests.map((r) => r.userCode));
+  for (const code of C.rows.keys()) if (!live.has(code)) C.rows.delete(code);
+  const rows = C.requests.map((r) => {
+    let row = C.rows.get(r.userCode);
+    if (row === undefined) {
+      const sub = el("div", { class: "sub" });
+      const deny = el("button", { type: "button", onclick: () => decide(r, "deny") }, "Deny");
+      const approve = el("button", { type: "button", class: "ok", onclick: () => decide(r, "approve") }, "Approve");
+      row = { node: el("div", { class: "creq" },
+        el("div", { class: "code" }, r.userCode),
+        el("div", { class: "who" }, el("div", { title: r.name }, r.name), sub),
+        el("div", { class: "acts" }, deny, approve)), sub, deny, approve };
+      C.rows.set(r.userCode, row);
+    }
+    const busy = C.busy.has(r.userCode);
+    row.sub.textContent = `${r.from} · ${expiresIn(r.expiresAt)}`;
+    row.deny.disabled = busy;
+    row.approve.disabled = busy;
+    return row.node;
+  });
+  // Touch the DOM only when the set or order of rows changed.
+  const same = rows.length === list.children.length && rows.every((node, i) => list.children[i] === node);
+  if (!same) list.replaceChildren(...rows);
+}
+
+async function loadConnect() {
+  if (!C.token) { C.requests = []; renderConnect(); return; }
+  try {
+    C.requests = (await adminFetch("/api/connect/requests")).requests || [];
+  } catch (err) {
+    C.requests = [];
+    connectMsg(String(err.message || err), true);
+  }
+  renderConnect();
+}
+
+async function decide(r, action) {
+  C.busy.add(r.userCode);
+  renderConnect();
+  try {
+    const out = await adminFetch(`/api/connect/${action}`, { userCode: r.userCode });
+    connectMsg(action === "approve" ? `Approved ${r.userCode} (${out.name}) → key ${out.publicKey}. The key is now on that machine.` : `Denied ${r.userCode} (${out.name}).`, false);
+  } catch (err) {
+    connectMsg(String(err.message || err), true);
+  } finally {
+    C.busy.delete(r.userCode);
+    await loadConnect();
+  }
+}
+
+function toggleConnect(open) {
+  const panel = $("connectPanel");
+  const show = open ?? panel.hidden;
+  panel.hidden = !show;
+  $("connectBtn").setAttribute("aria-expanded", String(show));
+  if (show) { connectMsg(""); loadConnect(); }
+}
+
+C.token = readAdminToken();
+$("connectBtn").addEventListener("click", (e) => { e.stopPropagation(); toggleConnect(); });
+$("connectPanel").addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => { if (!$("connectPanel").hidden) toggleConnect(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("connectPanel").hidden) toggleConnect(false); });
+C.timer = setInterval(() => { if (C.token) loadConnect(); }, CONNECT_REFRESH_MS);
+loadConnect();
 
 $("q").addEventListener("input", renderSessions);
 $("agent").addEventListener("change", renderSessions);

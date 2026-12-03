@@ -296,3 +296,17 @@ Plan: `~/.claude/plans/ticklish-weaving-bird.md` (onaylı). Her teknik ablation 
 - [x] Sahip `rotaengine/agent-trace` → `dogaxeronauts/agent-trace` (npm adı `@rotaengine/...` aynı)
 - [x] build + tsc + test: 299/299
 - [x] Public repo `dogaxeronauts/agent-trace`, tek repoya sınırlı token ile push
+
+## Anahtarsız kurulum: tek kişide Enter, takımda kod + Onayla (2026-12-03)
+- [x] `ConnectStore` (`src/server/connect.ts`): bellekte, deviceCode yalnızca sha256, 10 dk TTL, 50 bekleyen sınırı, anahtar bir kez teslim, alınmayan onaylı anahtar revoke
+- [x] Sunucu: `POST /v1/connect`, `/v1/connect/poll` (rate limit) + `Bearer` admin token'lı `/api/connect/{requests,approve,deny}`; `rota trace ui` admin linkini (`#admin=`) basar
+- [x] UI: "Connect requests" paneli (Approve/Deny, 3 sn yenileme, satırlar kodla anahtarlı → tıklama yenilemede kaybolmaz; dar ekranda viewport'a sabit)
+- [x] Onboard: Enter = yerel; loopback sunucuda yerel anahtar + ping (başarısızsa revoke); uzakta onay kodu; 404 → token prompt'u; enroll/pk+sk yedek
+- [x] CLI: `rota trace keys requests | approve <code> | deny <code>`
+- [x] README "Where do the keys come from?", `ui/setup.html` 3. adım, `docs/ingest-api.md`
+- [x] build + tsc + test: 319/320 (tek hata: yük altında bilinen flaky "detached finalizer"; tek başına 3/3 geçiyor)
+- [x] E2E (scratch HOME, 4329): kod panelde, Approve → istemci anahtarı aldı, ping 200, ikinci poll reddedildi, loglarda `sk-at-` yok, CSP hatası yok, 1440 ve 390px
+
+### Review
+- E2E iki UI hatası yakaladı: (1) 390px'te panel ekranın soluna taşıyordu, (2) 3 sn yenileme satırları yeniden kurduğu için Approve tıklaması kaybolabiliyordu. İkisi de düzeltildi ve yeniden doğrulandı.
+- Birim testinin yakaladığı gerçek hata: `poll` onaylı isteği `drop()` sonrası okuyup "denied" dönüyordu.

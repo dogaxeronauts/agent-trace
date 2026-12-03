@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
-import { homedir } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { quoteWinArg } from "./connect.js";
+import { agentTraceHome } from "./core/config.js";
 import { legacyMatcher } from "./hookconfig.js";
 import { defaultPing, LoginError, readIfExists, writeOwnerOnly } from "./login.js";
 import { onboard, OnboardError, type OnboardIO } from "./onboard.js";
 import { promptHidden, promptLine } from "./prompt.js";
-import { redeemEnroll } from "./quickconnect.js";
+import { pollApproval, redeemEnroll, startApproval } from "./quickconnect.js";
+import { connectName } from "./server/connect.js";
+import { KeyStore } from "./server/keys.js";
 import { findRotaConfig, loadRotaConfig, RotaConfigError, type RotaConfig } from "./rotaconfig.js";
 import { AGENTS, doctor, formatCheck, parseAgents, setup, SetupError, type AgentName, type RunOptions, type RunResult, type Runner, type SetupContext } from "./setup.js";
 import { isAgentName } from "./agents/catalog.js";
@@ -103,6 +106,17 @@ async function promptYesNo(question: string): Promise<boolean> {
 }
 
 /** The real terminal, network and file system for `onboard`. */
+/** "user@host" for the approval request and the key name; the server cleans it again. */
+function clientName(): string {
+  let user = "";
+  try {
+    user = userInfo().username;
+  } catch {
+    // no passwd entry (some containers): the host alone names the machine
+  }
+  return connectName(user ? `${user}@${hostname()}` : hostname());
+}
+
 function onboardIO(): OnboardIO {
   return {
     out: (line) => process.stdout.write(`${line}
@@ -115,6 +129,17 @@ function onboardIO(): OnboardIO {
     askSecret: async (q) => (await promptHidden(q)).trim(),
     ping: defaultPing,
     enroll: (url, token) => redeemEnroll(url, token, fetch),
+    clientName: clientName(),
+    createLocalKey: (name) => {
+      const { record, secretKey } = KeyStore.at(agentTraceHome()).create({ name });
+      return { publicKey: record.publicKey, secretKey };
+    },
+    revokeLocalKey: (publicKey) => {
+      KeyStore.at(agentTraceHome()).revoke(publicKey);
+    },
+    startApproval: (url, name) => startApproval(url, name, fetch),
+    pollApproval: (url, deviceCode) => pollApproval(url, deviceCode, fetch),
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     read: readIfExists,
     write: (path, text) => writeOwnerOnly(path, text),
   };

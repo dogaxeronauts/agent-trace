@@ -9,6 +9,7 @@ import { BodyError, decodeBody, MAX_BATCH_BYTES, parseNdjson } from "../sdk/batc
 import { missingObjects, ObjectIndex, stampIdentity as stampBatchIdentity, validateBatch } from "../server/batch.js";
 import { objectHashes } from "../ship.js";
 import { FileSink } from "../sinks/file.js";
+import { ConnectRequestError, INVALID_CONNECT } from "../server/connect.js";
 import { EnrollError, INVALID_ENROLL } from "../server/enroll.js";
 import { keyIdentity, KeyStoreError, parseBasic } from "../server/keys.js";
 import { KIND_NAMES, PART_NAMES } from "../format/atf.js";
@@ -21,6 +22,9 @@ const MAX_ENROLL_BODY = 4 * 1024;
 /** Enroll attempts allowed per client address per window. */
 const ENROLL_LIMIT = 10;
 const ENROLL_WINDOW_MS = 60_000;
+/** Connect requests started / polled per client address per minute. */
+const CONNECT_START_LIMIT = 10;
+const CONNECT_POLL_LIMIT = 120;
 /** Fixed-window attempt counter per client address. */
 export class RateLimiter {
     limit;
@@ -371,6 +375,128 @@ export async function startUiServer(opts) {
             sendJson(res, msg === "body too large" ? 413 : 400, { error: msg });
         });
     };
+    /** Reads a small JSON object body; undefined (and the response sent) when it is not one. */
+    const jsonBody = async (req, res, hint) => {
+        if (!/^application\/json/i.test(req.headers["content-type"] ?? "")) {
+            sendJson(res, 415, { error: "content-type must be application/json" });
+            return undefined;
+        }
+        let body;
+        try {
+            body = await readBody(req, MAX_ENROLL_BODY);
+        }
+        catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            if (msg === "body too large")
+                res.setHeader("Connection", "close");
+            sendJson(res, msg === "body too large" ? 413 : 400, { error: msg });
+            return undefined;
+        }
+        try {
+            const parsed = JSON.parse(body);
+            if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed))
+                return parsed;
+        }
+        catch {
+            // falls through to the 400 below
+        }
+        sendJson(res, 400, { error: `body must be JSON: ${hint}` });
+        return undefined;
+    };
+    const connectStartLimiter = new RateLimiter(CONNECT_START_LIMIT, ENROLL_WINDOW_MS);
+    const connectPollLimiter = new RateLimiter(CONNECT_POLL_LIMIT, ENROLL_WINDOW_MS);
+    /** A machine asks for a key; it shows the userCode, an admin approves it. */
+    const connectStart = async (req, res) => {
+        const store = ingest?.connect;
+        if (!ingest || !store)
+            return sendJson(res, 404, { error: "connect requests disabled" });
+        const from = req.socket.remoteAddress ?? "unknown";
+        if (!connectStartLimiter.allow(from))
+            return sendJson(res, 429, { error: "too many connect requests; wait a minute" });
+        const body = await jsonBody(req, res, '{"name":"user@host"}');
+        if (!body)
+            return;
+        try {
+            const started = store.start(body.name, from);
+            logLine(ingest.cfg, `connect requested code=${started.userCode} from=${from}`);
+            return sendJson(res, 200, started);
+        }
+        catch (err) {
+            if (err instanceof ConnectRequestError)
+                return sendJson(res, 429, { error: err.message });
+            throw err;
+        }
+    };
+    /** The machine's poll: 202 while pending, the key pair once approved (exactly once). */
+    const connectPoll = async (req, res) => {
+        const store = ingest?.connect;
+        if (!ingest || !store)
+            return sendJson(res, 404, { error: "connect requests disabled" });
+        if (!connectPollLimiter.allow(req.socket.remoteAddress ?? "unknown"))
+            return sendJson(res, 429, { error: "polling too fast; wait a minute" });
+        const body = await jsonBody(req, res, '{"deviceCode":"dc-…"}');
+        if (!body)
+            return;
+        const result = store.poll(body.deviceCode);
+        if (result.status === "pending")
+            return sendJson(res, 202, { status: "pending" });
+        if (result.status === "denied")
+            return sendJson(res, 403, { status: "denied", error: "the admin denied this request" });
+        if (result.status === "invalid")
+            return sendJson(res, 401, { error: INVALID_CONNECT });
+        logLine(ingest.cfg, `connect collected key=${result.key.publicKey} name=${result.key.keyName}`);
+        return sendJson(res, 200, { publicKey: result.key.publicKey, secretKey: result.key.secretKey, org: result.key.org, keyName: result.key.keyName });
+    };
+    /** True when the request carries the admin token; otherwise a 401 (or 404 when there is no admin) is sent. */
+    const isAdmin = (req, res) => {
+        if (!opts.adminToken || !ingest?.connect) {
+            sendJson(res, 404, { error: "admin endpoints disabled" });
+            return false;
+        }
+        if (tokenMatches(req.headers.authorization, opts.adminToken))
+            return true;
+        sendJson(res, 401, { error: "admin token required: open the admin link `agent-trace ui` printed" });
+        return false;
+    };
+    const connectAdmin = async (req, res, action) => {
+        if (!isAdmin(req, res) || !ingest?.connect)
+            return;
+        const { cfg, connect: store } = ingest;
+        const body = await jsonBody(req, res, '{"userCode":"ABCD-EFGH"}');
+        if (!body)
+            return;
+        const code = typeof body.userCode === "string" ? body.userCode.trim().toUpperCase().slice(0, 16) : "";
+        try {
+            if (action === "approve") {
+                const { publicKey, name } = store.approve(code);
+                logLine(cfg, `connect approved code=${code} key=${publicKey} name=${name}`);
+                return sendJson(res, 200, { ok: true, publicKey, name });
+            }
+            const { name } = store.deny(code);
+            logLine(cfg, `connect denied code=${code} name=${name}`);
+            return sendJson(res, 200, { ok: true, name });
+        }
+        catch (err) {
+            if (err instanceof ConnectRequestError)
+                return sendJson(res, 404, { error: err.message });
+            if (err instanceof KeyStoreError) {
+                logLine(cfg, `connect approve error ${err.message}`);
+                return sendJson(res, 500, { error: "could not create the key" });
+            }
+            throw err;
+        }
+    };
+    /** Async handlers: an unexpected throw still answers. */
+    const guard = (run, res) => {
+        run.catch((err) => {
+            if (ingest)
+                logLine(ingest.cfg, `request error ${err instanceof Error ? err.message : String(err)}`);
+            if (!res.headersSent)
+                sendJson(res, 500, { error: "internal error" });
+            else
+                res.end();
+        });
+    };
     /** Set once the server listens; the install scripts never trust the Host header. */
     let baseUrl = "";
     /**
@@ -459,6 +585,14 @@ export async function startUiServer(opts) {
             return enroll(req, res);
         if (req.method === "GET" && path === "/v1/ping")
             return ping(req, res);
+        if (req.method === "POST" && path === "/v1/connect")
+            return guard(connectStart(req, res), res);
+        if (req.method === "POST" && path === "/v1/connect/poll")
+            return guard(connectPoll(req, res), res);
+        if (req.method === "POST" && path === "/api/connect/approve")
+            return guard(connectAdmin(req, res, "approve"), res);
+        if (req.method === "POST" && path === "/api/connect/deny")
+            return guard(connectAdmin(req, res, "deny"), res);
         if (req.method !== "GET")
             return sendJson(res, 405, { error: "method not allowed" });
         if (path === "/cli.tgz")
@@ -482,6 +616,11 @@ export async function startUiServer(opts) {
             res.writeHead(204, SECURITY_HEADERS);
             res.end();
             return;
+        }
+        if (path === "/api/connect/requests") {
+            if (!isAdmin(req, res) || !ingest?.connect)
+                return;
+            return sendJson(res, 200, { requests: ingest.connect.list() });
         }
         if (path === "/api/traces")
             return sendJson(res, 200, { traces: index.list(), kinds: KIND_NAMES, parts: PART_NAMES });
