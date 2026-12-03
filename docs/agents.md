@@ -45,7 +45,7 @@ rota trace logout          # removes the key lines, keeps AGENT_TRACE_URL
 - Copilot hooks expose no model request or response, so turns carry the prompt and tools but no generations or tokens.
 
 ### Devin (Windsurf)
-- Devin also runs Claude Code's hooks from `~/.claude`. Those runs carry a `prompt_id` and are skipped, so each Devin turn is traced once, by its own hooks.
+- Devin also runs Claude Code's hooks from `~/.claude`. Those runs carry a `prompt_id` but no `transcript_path` and are skipped (Claude Code itself also sends `prompt_id`, always with a transcript), so each Devin turn is traced once, by its own hooks.
 - No model events: no generations or token usage.
 
 ### OpenCode

@@ -264,9 +264,15 @@ function geminiGreeting(payload) {
         return "{}";
     }
 }
-/** Devin runs Claude Code's hooks too; its payloads carry `prompt_id` and its process DEVIN_PROJECT_DIR. */
+/**
+ * Devin runs Claude Code's hooks too. Its process has DEVIN_PROJECT_DIR and its payloads
+ * carry `prompt_id` but no `transcript_path`. Claude Code itself sends `prompt_id` since 2.1.x,
+ * always with a `transcript_path`, so `prompt_id` alone must not mark a payload as Devin's.
+ */
 function isDevinPayload(payload) {
-    return payload.prompt_id !== undefined || Boolean(process.env["DEVIN_PROJECT_DIR"]);
+    if (process.env["DEVIN_PROJECT_DIR"])
+        return true;
+    return payload.prompt_id !== undefined && payload.transcript_path === undefined;
 }
 // ---------------------------------------------------------------- entry
 function agentOf(arg) {

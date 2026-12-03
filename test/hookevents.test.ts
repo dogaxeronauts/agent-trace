@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -254,5 +254,19 @@ describe("hook entry for command-hook agents", () => {
     for (const e of DEVIN) runHook(home, ["devin"], { hook_event_name: e.event, ...e.payload });
     const state = JSON.parse(readFileSync(join(home, "sessions", "devin", "d1", "state.json"), "utf8"));
     assert.equal(state.turnNumber, 1);
+  });
+
+  it("claude-code: a payload with prompt_id and transcript_path (Claude Code ≥ 2.1) is traced, not skipped as Devin", () => {
+    const home = scratch();
+    const transcript = join(home, "c1.jsonl");
+    const lines = [
+      { type: "user", timestamp: "2026-12-03T13:00:30.000Z", sessionId: "c1", cwd: "/repo", message: { role: "user", content: "merhaba" } },
+      { type: "assistant", timestamp: "2026-12-03T13:00:31.000Z", message: { id: "m1", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", content: [{ type: "text", text: "Merhaba!" }], usage: { input_tokens: 3, output_tokens: 5 } } },
+    ];
+    writeFileSync(transcript, lines.map((l) => JSON.stringify(l) + "\n").join(""));
+    runHook(home, ["claude-code"], { hook_event_name: "Stop", session_id: "c1", prompt_id: "p1", transcript_path: transcript, cwd: "/repo" });
+    const state = JSON.parse(readFileSync(join(home, "sessions", "claude-code", "c1", "state.json"), "utf8"));
+    assert.equal(state.turnNumber, 1);
+    assert.ok(generationSpans(home).length >= 1, "the answer is in the trace");
   });
 });
