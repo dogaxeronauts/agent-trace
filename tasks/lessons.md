@@ -122,3 +122,6 @@ README and a code comment stated the wrong order for Claude plugin options vs. e
 - Periyodik yenilenen listelerde satırları anahtarla tut, DOM'u yalnız küme değişince değiştir; yoksa yenilemeyle çakışan tıklama kaybolur.
 - Header'da sağa hizalı açılır panel, header sarınca sola düşer: dar ekranda viewport'a sabitle ve 390px'te ekran görüntüsüyle doğrula.
 - Playwright sandbox'ında `fs`/`process` yok; gizli token'ı tarayıcıya tek seferlik loopback redirect ile ver, araç çağrısına yazma.
+
+## 2026-12-03 — Claude Code payload değişti, tüm Claude trace'leri düştü
+- Ajan tespitini tek bir "olması beklenmeyen" alana (`prompt_id`) bağlama: host ajan o alanı sonradan eklerse her şey sessizce düşer. Ayırt edici olarak en az iki sinyal kullan (env + alanın varlığı/yokluğu) ve gerçek host payloadunun
