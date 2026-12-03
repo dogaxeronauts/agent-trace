@@ -216,6 +216,53 @@ describe("Claude Code installer", () => {
     assert.match(install.fix ?? "", /claude plugin install agent-trace@rotaengine/);
   });
 
+  it("update refreshes the marketplace, then updates the plugin and reports the new version", async () => {
+    const runner = fakeRunner({
+      "claude plugin marketplace update rotaengine": ok("✔ Successfully updated marketplace: rotaengine"),
+      "claude plugin update agent-trace@rotaengine --scope user": ok('✔ Plugin "agent-trace" updated from 0.1.2 to 0.1.3 (0.1.3). Restart to apply.'),
+    });
+    const check = await new ClaudeInstaller(context({ runner })).update();
+    assert.equal(check.level, "ok");
+    assert.match(check.detail, /updated to 0\.1\.3; restart/);
+    assert.deepEqual(runner.calls.map((c) => c.args.join(" ")), ["plugin marketplace update rotaengine", "plugin update agent-trace@rotaengine --scope user"]);
+  });
+
+  it("update says when the plugin is already current, and installs it when missing", async () => {
+    const current = await new ClaudeInstaller(
+      context({
+        runner: fakeRunner({
+          "claude plugin marketplace update rotaengine": ok(),
+          "claude plugin update agent-trace@rotaengine --scope user": ok("✔ agent-trace is already at the latest version (0.1.3)."),
+        }),
+      }),
+    ).update();
+    assert.equal(current.level, "ok");
+    assert.match(current.detail, /already up to date \(0\.1\.3\)/);
+
+    const runner = fakeRunner({
+      "claude plugin marketplace update rotaengine": failed("Marketplace 'rotaengine' not found"),
+      "claude plugin marketplace add dogaxeronauts/agent-trace": ok(),
+      "claude plugin install agent-trace@rotaengine --scope user": ok(),
+    });
+    const installed = await new ClaudeInstaller(context({ runner, statusLine: false })).update();
+    assert.equal(installed.level, "ok");
+    assert.ok(runner.calls.some((c) => c.args.join(" ") === "plugin install agent-trace@rotaengine --scope user"));
+  });
+
+  it("update reports a failing step with its fix", async () => {
+    const check = await new ClaudeInstaller(
+      context({
+        runner: fakeRunner({
+          "claude plugin marketplace update rotaengine": ok(),
+          "claude plugin update agent-trace@rotaengine --scope user": failed("network down"),
+        }),
+      }),
+    ).update();
+    assert.equal(check.level, "fail");
+    assert.match(check.detail, /network down/);
+    assert.match(check.fix ?? "", /claude plugin update agent-trace@rotaengine/);
+  });
+
   it("removes legacy hooks only after a yes, keeping a backup and the user's own hooks", async () => {
     const script = { "claude plugin marketplace add dogaxeronauts/agent-trace": ok(), "claude plugin install agent-trace@rotaengine --scope user": ok() };
     // The status line writes settings.json too; it has its own tests, so it is left out here.
@@ -433,6 +480,26 @@ describe("setup / doctor", () => {
     assert.match(out, /agents found: cursor, codex\n/);
     assert.match(out, /traces: written locally/);
     assert.equal(existsSync(new CopilotInstaller(ctx).file), false);
+  });
+
+  it("update touches only the agents already set up, never a merely detected one", async () => {
+    const ctx = context({ statusLine: false });
+    mkdirSync(join(ctx.home, ".codex"));
+    mkdirSync(join(ctx.home, ".copilot"));
+    assert.equal(await setup(ctx, { agents: ["codex"], remove: false }), true);
+    ctx.lines.length = 0;
+    assert.equal(await setup(ctx, { agents: undefined, remove: false, update: true }), true);
+    const out = ctx.lines.join("\n");
+    assert.match(out, /agents set up: codex\n/);
+    assert.match(out, /updating codex…/);
+    assert.equal(existsSync(new CopilotInstaller(ctx).file), false, "copilot was detected but never set up");
+  });
+
+  it("update says to run setup first when nothing is set up", async () => {
+    const ctx = context();
+    mkdirSync(join(ctx.home, ".codex"));
+    assert.equal(await setup(ctx, { agents: undefined, remove: false, update: true }), false);
+    assert.match(ctx.lines.join("\n"), /run rota setup first/);
   });
 
   it("keeps going after a failing agent and reports the failure", async () => {

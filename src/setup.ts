@@ -118,6 +118,11 @@ export interface AgentInstaller {
   /** Is this agent on the machine (or, for the SDK, is this folder an agent project)? */
   detect(): Promise<boolean>;
   install(): Promise<Check>;
+  /**
+   * Brings an installed agent to the newest version. Installers without it re-run
+   * install(), which writes the files of the agent-trace package that is running.
+   */
+  update?(): Promise<Check>;
   remove(): Promise<Check>;
   status(): Promise<Check[]>;
 }
@@ -250,6 +255,29 @@ export class ClaudeInstaller implements AgentInstaller {
     }
     await offerLegacyRemoval(this.ctx, "claude", join(this.ctx.claudeDir, "settings.json"));
     return withStatusLine(this.ctx, this.statusLine, { level: "ok", label: "claude", detail: `${PLUGIN_NAME}@${MARKETPLACE} installed (new Claude Code sessions pick it up)` });
+  }
+
+  /**
+   * Refreshes the marketplace clone, then updates the plugin. Claude Code compares
+   * plugin versions, so a release must bump plugins/claude/.claude-plugin/plugin.json.
+   */
+  async update(): Promise<Check> {
+    const refresh = await this.claude(["plugin", "marketplace", "update", MARKETPLACE], { timeoutMs: 120_000 });
+    if (refresh.code !== 0) {
+      if (/not found|no marketplace|unknown marketplace/i.test(refresh.stdout + refresh.stderr)) return this.install();
+      return { level: "fail", label: "claude", detail: `marketplace update failed: ${failure(refresh)}`, fix: `claude plugin marketplace update ${MARKETPLACE}` };
+    }
+    const r = await this.claude(["plugin", "update", `${PLUGIN_NAME}@${MARKETPLACE}`, "--scope", "user"], { timeoutMs: 120_000 });
+    const out = r.stdout + r.stderr;
+    if (r.code !== 0) {
+      if (/not installed|not found/i.test(out)) return this.install();
+      return { level: "fail", label: "claude", detail: `plugin update failed: ${failure(r)}`, fix: `claude plugin update ${PLUGIN_NAME}@${MARKETPLACE}` };
+    }
+    const version = /\(v?(\d+\.\d+\.\d+[^)]*)\)/.exec(out)?.[1];
+    if (/already at the latest/i.test(out)) {
+      return { level: "ok", label: "claude", detail: `${PLUGIN_NAME} already up to date${version ? ` (${version})` : ""}` };
+    }
+    return { level: "ok", label: "claude", detail: `${PLUGIN_NAME} updated${version ? ` to ${version}` : ""}; restart open Claude Code sessions to use it` };
   }
 
   async remove(): Promise<Check> {
@@ -722,6 +750,14 @@ export interface SetupOptions {
   /** Never these, even when detected or named. */
   skip?: AgentName[] | undefined;
   remove: boolean;
+  /** Update instead of install; without named agents only the ones already set up. */
+  update?: boolean;
+}
+
+/** An agent counts as set up when its first status check is ok, or failed (installed but broken). */
+async function isSetUp(installer: AgentInstaller): Promise<boolean> {
+  const first = (await installer.status())[0];
+  return first?.level === "ok" || first?.level === "fail";
 }
 
 /**
@@ -733,6 +769,15 @@ export async function setup(ctx: SetupContext, opts: SetupOptions): Promise<bool
   const all = installers(ctx);
   const skip = new Set(opts.skip ?? []);
   let chosen = opts.agents?.filter((a) => !skip.has(a));
+  if (chosen === undefined && opts.update) {
+    chosen = [];
+    for (const name of AGENTS) if (!skip.has(name) && (await isSetUp(all[name]))) chosen.push(name);
+    if (chosen.length === 0) {
+      ctx.log("no agent is set up yet: run rota setup first");
+      return false;
+    }
+    ctx.log(`agents set up: ${chosen.join(", ")}`);
+  }
   if (chosen === undefined) {
     chosen = [];
     for (const name of AGENTS) if (!skip.has(name) && (await all[name].detect())) chosen.push(name);
@@ -745,10 +790,13 @@ export async function setup(ctx: SetupContext, opts: SetupOptions): Promise<bool
   }
   const results: Check[] = [];
   for (const name of chosen) {
-    ctx.log(`${opts.remove ? "removing" : "setting up"} ${name}…`);
+    ctx.log(`${opts.remove ? "removing" : opts.update ? "updating" : "setting up"} ${name}…`);
+    const installer = all[name];
     let check: Check;
     try {
-      check = opts.remove ? await all[name].remove() : await all[name].install();
+      if (opts.remove) check = await installer.remove();
+      else if (opts.update) check = installer.update ? await installer.update() : await installer.install();
+      else check = await installer.install();
     } catch (err) {
       if (!(err instanceof SetupError) && !(err instanceof HookConfigError)) throw err;
       check = { level: "fail", label: name, detail: err.message, fix: "agent-trace doctor" };

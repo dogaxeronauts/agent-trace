@@ -1,6 +1,6 @@
 {
   "name": "@rotaengine/cline-trace",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "agent-trace for Cline: lossless traces of Cline runs (prompts, model output, tools, token usage) to a local .atf file or RotaEngine.",
   "license": "UNLICENSED",

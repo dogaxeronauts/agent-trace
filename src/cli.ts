@@ -48,6 +48,7 @@ save the RotaEngine key for every agent on this machine (~/.rotaengine/rotaengin
 
 connect every coding agent on this machine (Claude, Cursor, Codex, Gemini, Copilot, Devin, OpenCode, Cline, the SDK project here):
   agent-trace setup [agent…] [--only a,b] [--skip a,b] [--remove] [--yes]   each agent through its own plugin system
+  agent-trace update [agent…]                                               update the agents already set up to the newest plugin
   agent-trace doctor                                                        check the trace target and every agent
 
 quick start (local):
@@ -735,6 +736,7 @@ async function main(): Promise<void> {
     case "logout":
       return loginCommand(cmd, rest);
     case "setup":
+    case "update":
     case "doctor": {
       const { runSetupCommand } = await import("./setupcli.js");
       process.exitCode = await runSetupCommand(cmd, rest);

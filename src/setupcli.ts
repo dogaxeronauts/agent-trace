@@ -38,6 +38,8 @@ export const SETUP_USAGE = `usage:
              claude and copilot also get a green "● Rota Trace aktif" status line
              (your own status line is kept); --no-statusline skips it
   agent-trace setup --remove [agent…]   undo it
+  agent-trace update [agent…]           update the agents already set up to the newest plugin
+                                        (restart open agent sessions afterwards)
   agent-trace doctor [--config <file>]  check the trace target and every agent
 
 in a terminal, setup first asks where traces go: the trace server URL (Enter keeps
@@ -176,13 +178,16 @@ function context(args: readonly string[], yes: boolean): SetupContext {
   };
 }
 
-const KNOWN: Record<"setup" | "doctor", { flags: string[]; switches: string[]; positional: boolean }> = {
+export type SetupCommand = "setup" | "update" | "doctor";
+
+const KNOWN: Record<SetupCommand, { flags: string[]; switches: string[]; positional: boolean }> = {
   setup: { flags: ["--only", "--agents", "--skip", "--config"], switches: ["--remove", "--yes", "-y", "--no-statusline"], positional: true },
+  update: { flags: ["--only", "--agents", "--skip", "--config"], switches: ["--yes", "-y", "--no-statusline"], positional: true },
   doctor: { flags: ["--config"], switches: [], positional: false },
 };
 
 /** Validates the arguments and returns the positional agent names (`setup cursor codex`). */
-export function checkArgs(command: "setup" | "doctor", args: readonly string[]): AgentName[] {
+export function checkArgs(command: SetupCommand, args: readonly string[]): AgentName[] {
   const { flags, switches, positional } = KNOWN[command];
   const named: AgentName[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -212,7 +217,7 @@ export function chosenAgents(args: readonly string[], named: readonly AgentName[
 }
 
 /** `agent-trace setup …` / `agent-trace doctor …`; resolves with the process exit code. */
-export async function runSetupCommand(command: "setup" | "doctor", args: readonly string[]): Promise<number> {
+export async function runSetupCommand(command: SetupCommand, args: readonly string[]): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(SETUP_USAGE);
     return 0;
@@ -228,7 +233,8 @@ export async function runSetupCommand(command: "setup" | "doctor", args: readonl
       return checks.some((c) => c.level === "fail") ? 1 : 0;
     }
     const skip = parseAgents(flagValue(args, "--skip"), "--skip");
-    return (await setup(ctx, { agents: chosenAgents(args, named), skip, remove: args.includes("--remove") })) ? 0 : 1;
+    const update = command === "update";
+    return (await setup(ctx, { agents: chosenAgents(args, named), skip, remove: !update && args.includes("--remove"), update })) ? 0 : 1;
   } catch (err) {
     if (err instanceof SetupError || err instanceof RotaConfigError || err instanceof OnboardError || err instanceof LoginError) {
       process.stderr.write(`agent-trace ${command}: ${err.message}\n`);

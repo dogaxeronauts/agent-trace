@@ -1,6 +1,6 @@
 {
   "name": "@rotaengine/agent-trace",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "type": "module",
   "description": "Lossless traces for AI agents: every LLM call, tool, MCP call, skill and subagent as one tree per turn, sent to RotaEngine or the local test UI, in stop or stream mode.",
   "license": "UNLICENSED",

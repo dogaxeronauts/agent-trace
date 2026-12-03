@@ -151,6 +151,30 @@ export class ClaudeInstaller {
         await offerLegacyRemoval(this.ctx, "claude", join(this.ctx.claudeDir, "settings.json"));
         return withStatusLine(this.ctx, this.statusLine, { level: "ok", label: "claude", detail: `${PLUGIN_NAME}@${MARKETPLACE} installed (new Claude Code sessions pick it up)` });
     }
+    /**
+     * Refreshes the marketplace clone, then updates the plugin. Claude Code compares
+     * plugin versions, so a release must bump plugins/claude/.claude-plugin/plugin.json.
+     */
+    async update() {
+        const refresh = await this.claude(["plugin", "marketplace", "update", MARKETPLACE], { timeoutMs: 120_000 });
+        if (refresh.code !== 0) {
+            if (/not found|no marketplace|unknown marketplace/i.test(refresh.stdout + refresh.stderr))
+                return this.install();
+            return { level: "fail", label: "claude", detail: `marketplace update failed: ${failure(refresh)}`, fix: `claude plugin marketplace update ${MARKETPLACE}` };
+        }
+        const r = await this.claude(["plugin", "update", `${PLUGIN_NAME}@${MARKETPLACE}`, "--scope", "user"], { timeoutMs: 120_000 });
+        const out = r.stdout + r.stderr;
+        if (r.code !== 0) {
+            if (/not installed|not found/i.test(out))
+                return this.install();
+            return { level: "fail", label: "claude", detail: `plugin update failed: ${failure(r)}`, fix: `claude plugin update ${PLUGIN_NAME}@${MARKETPLACE}` };
+        }
+        const version = /\(v?(\d+\.\d+\.\d+[^)]*)\)/.exec(out)?.[1];
+        if (/already at the latest/i.test(out)) {
+            return { level: "ok", label: "claude", detail: `${PLUGIN_NAME} already up to date${version ? ` (${version})` : ""}` };
+        }
+        return { level: "ok", label: "claude", detail: `${PLUGIN_NAME} updated${version ? ` to ${version}` : ""}; restart open Claude Code sessions to use it` };
+    }
     async remove() {
         const r = await this.claude(["plugin", "uninstall", `${PLUGIN_NAME}@${MARKETPLACE}`, "--scope", "user"]);
         const m = await this.claude(["plugin", "marketplace", "remove", MARKETPLACE]);
@@ -593,6 +617,11 @@ const MARK = { ok: "✓", warn: "!", fail: "✗", skip: "-" };
 export function formatCheck(c) {
     return `${MARK[c.level]} ${c.label.padEnd(16)} ${c.detail}${c.fix ? `\n  → ${c.fix}` : ""}`;
 }
+/** An agent counts as set up when its first status check is ok, or failed (installed but broken). */
+async function isSetUp(installer) {
+    const first = (await installer.status())[0];
+    return first?.level === "ok" || first?.level === "fail";
+}
 /**
  * Installs (or removes) the named agents, or every detected one, then prints
  * one line per agent. An agent that fails does not stop the others; the result
@@ -602,6 +631,17 @@ export async function setup(ctx, opts) {
     const all = installers(ctx);
     const skip = new Set(opts.skip ?? []);
     let chosen = opts.agents?.filter((a) => !skip.has(a));
+    if (chosen === undefined && opts.update) {
+        chosen = [];
+        for (const name of AGENTS)
+            if (!skip.has(name) && (await isSetUp(all[name])))
+                chosen.push(name);
+        if (chosen.length === 0) {
+            ctx.log("no agent is set up yet: run rota setup first");
+            return false;
+        }
+        ctx.log(`agents set up: ${chosen.join(", ")}`);
+    }
     if (chosen === undefined) {
         chosen = [];
         for (const name of AGENTS)
@@ -616,10 +656,16 @@ export async function setup(ctx, opts) {
     }
     const results = [];
     for (const name of chosen) {
-        ctx.log(`${opts.remove ? "removing" : "setting up"} ${name}…`);
+        ctx.log(`${opts.remove ? "removing" : opts.update ? "updating" : "setting up"} ${name}…`);
+        const installer = all[name];
         let check;
         try {
-            check = opts.remove ? await all[name].remove() : await all[name].install();
+            if (opts.remove)
+                check = await installer.remove();
+            else if (opts.update)
+                check = installer.update ? await installer.update() : await installer.install();
+            else
+                check = await installer.install();
         }
         catch (err) {
             if (!(err instanceof SetupError) && !(err instanceof HookConfigError))

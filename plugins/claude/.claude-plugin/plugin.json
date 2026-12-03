@@ -1,6 +1,6 @@
 {
   "name": "agent-trace",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Lossless traces of coding-agent sessions: prompts, model output, tool / MCP / skill calls, subagents and token usage, written to a local .atf file or sent to RotaEngine.",
   "author": {
     "name": "RotaEngine"

@@ -29,6 +29,8 @@ The key is checked against the server and saved owner-only to `~/.rotaengine/rot
 
 Afterwards: restart the agent, send a prompt, and the traces arrive. `rota doctor` checks everything; `rota trace login` changes the key; `rota setup --remove` and `rota trace logout` undo it.
 
+**Updating:** `rota update` brings every agent you set up to the newest plugin (for Claude Code: refreshes the `rotaengine` marketplace, then `claude plugin update`). Restart open agent sessions afterwards. To update `rota` itself first, run the installer above again.
+
 ### Where do the keys come from?
 
 From the trace server, which is `rota trace ui` from this same package: it stores the traces, shows them in a web viewer and issues the keys (`~/.agent-trace/keys.json` on that machine, secrets stored only as a sha256 hash). You normally never handle a key yourself:

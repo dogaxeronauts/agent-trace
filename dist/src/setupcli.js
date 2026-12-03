@@ -34,6 +34,8 @@ export const SETUP_USAGE = `usage:
              claude and copilot also get a green "● Rota Trace aktif" status line
              (your own status line is kept); --no-statusline skips it
   agent-trace setup --remove [agent…]   undo it
+  agent-trace update [agent…]           update the agents already set up to the newest plugin
+                                        (restart open agent sessions afterwards)
   agent-trace doctor [--config <file>]  check the trace target and every agent
 
 in a terminal, setup first asks where traces go: the trace server URL (Enter keeps
@@ -175,6 +177,7 @@ function context(args, yes) {
 }
 const KNOWN = {
     setup: { flags: ["--only", "--agents", "--skip", "--config"], switches: ["--remove", "--yes", "-y", "--no-statusline"], positional: true },
+    update: { flags: ["--only", "--agents", "--skip", "--config"], switches: ["--yes", "-y", "--no-statusline"], positional: true },
     doctor: { flags: ["--config"], switches: [], positional: false },
 };
 /** Validates the arguments and returns the positional agent names (`setup cursor codex`). */
@@ -225,7 +228,8 @@ export async function runSetupCommand(command, args) {
             return checks.some((c) => c.level === "fail") ? 1 : 0;
         }
         const skip = parseAgents(flagValue(args, "--skip"), "--skip");
-        return (await setup(ctx, { agents: chosenAgents(args, named), skip, remove: args.includes("--remove") })) ? 0 : 1;
+        const update = command === "update";
+        return (await setup(ctx, { agents: chosenAgents(args, named), skip, remove: !update && args.includes("--remove"), update })) ? 0 : 1;
     }
     catch (err) {
         if (err instanceof SetupError || err instanceof RotaConfigError || err instanceof OnboardError || err instanceof LoginError) {
